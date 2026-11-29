@@ -1,6 +1,6 @@
 [package]
 name = "glasshub"
-version = "2.0.0"
+version = "2.0.1"
 description = "GlassHub – képernyőmegosztás, telefonos webkamera, billentyűzet-megosztás és letöltéskezelő egy programban"
 edition = "2021"
 

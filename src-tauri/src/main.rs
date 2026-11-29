@@ -52,6 +52,13 @@ fn init_log() {
 }
 
 /// minden rész rendes leállítása (kilépés, frissítés előtt)
+/// a Tauri tokio futtatókörnyezete: szinkron (fő szálon futó) parancsokból is elérhető
+pub fn rt_handle() -> tokio::runtime::Handle {
+    tokio::runtime::Handle::try_current().unwrap_or_else(|_| match tauri::async_runtime::handle() {
+        tauri::async_runtime::RuntimeHandle::Tokio(h) => h,
+    })
+}
+
 pub fn shutdown_all() {
     share::input::release_all();
     key::shutdown();

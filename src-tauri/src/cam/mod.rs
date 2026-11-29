@@ -51,7 +51,7 @@ impl gc_engine::Emit for TauriEmit {
 }
 static ENGINE: OnceLock<Arc<gc_engine::Engine>> = OnceLock::new();
 fn engine(app: &tauri::AppHandle) -> Arc<gc_engine::Engine> {
-    ENGINE.get_or_init(|| gc_engine::Engine::new(tokio::runtime::Handle::current(), Arc::new(TauriEmit(app.clone())))).clone()
+    ENGINE.get_or_init(|| gc_engine::Engine::new(crate::rt_handle(), Arc::new(TauriEmit(app.clone())))).clone()
 }
 
 #[tauri::command]

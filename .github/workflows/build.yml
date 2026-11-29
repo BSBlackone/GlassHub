@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+env:
+  # az opus (audiopus_sys) régi CMakeLists-je miatt kell a CMake 4-hez
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"
 jobs:
   windows:
     runs-on: windows-latest
