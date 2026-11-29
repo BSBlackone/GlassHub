@@ -93,17 +93,17 @@
 .time { font-variant-numeric: tabular-nums; display: flex; gap: 6px; font-size: 14px; color: var(--muted); min-width: 92px; }
 .time b { color: #fff; }
 .presets { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(0,0,0,.2); border: 1px solid var(--stroke-soft); }
-.presets button { font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 9px; color: var(--muted); transition: .2s; }
+.presets button { font-size: 12px; font-weight: 600; padding: 6px 8px; border-radius: 9px; color: var(--muted); transition: .2s; }
 .presets button:hover { color: #fff; background: rgba(255,255,255,.07); }
 .presets button.on { color: #fff; background: linear-gradient(135deg, rgba(124,92,255,.7), rgba(34,211,238,.45)); }
 .master { display: flex; align-items: center; gap: 8px; color: var(--muted); }
 input[type=range] { -webkit-appearance: none; appearance: none; height: 4px; border-radius: 4px; background: rgba(255,255,255,.14); outline: none; cursor: pointer; }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(124,92,255,.45), 0 2px 8px rgba(0,0,0,.4); transition: transform .2s var(--spring); }
 input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.2); }
-.master input { width: 110px; }
+.master input { width: 76px; }
 
 .tracks { position: relative; display: flex; flex-direction: column; gap: 6px; }
-.track-row { --c: #7c5cff; display: grid; grid-template-columns: 196px 1fr; gap: 10px; align-items: stretch; animation: rise .45s var(--ease) backwards; animation-delay: var(--d, 0s); }
+.track-row { --c: #7c5cff; display: grid; grid-template-columns: 218px 1fr; gap: 10px; align-items: stretch; animation: rise .45s var(--ease) backwards; animation-delay: var(--d, 0s); }
 .tr-ctl { display: flex; flex-direction: column; justify-content: center; gap: 7px; padding: 9px 11px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid var(--stroke-soft); border-left: 3px solid var(--c); transition: opacity .25s; }
 .tr-top { display: flex; align-items: center; gap: 7px; }
 .tr-top b { flex: 1; font-size: 13.5px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -160,3 +160,5 @@ input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.2); }
   .playhead { left: 170px; }
 }
 #inviteBox > .hint { margin: 0 0 14px; }
+.lb-row { margin: 0 2px 12px; }
+.lb-row .sw-label small { color: var(--faint); font-weight: 400; }

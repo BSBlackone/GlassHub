@@ -74,6 +74,7 @@
                 <div class="menu glass hidden" id="moreMenu">
                   <button data-m="exportall">Összes sáv mentése mappába</button>
                   <button data-m="exportmix">Saját keverés mentése (WAV)</button>
+                  <button data-m="leadback">Ének szétválasztása fő- és háttérvokálra</button>
                   <button data-m="resplit">Újrabontás más minőséggel</button>
                   <button data-m="folder">Projekt mappájának megnyitása</button>
                   <hr>
@@ -116,6 +117,7 @@
                   <button data-q="premium"><b>Stúdió</b><small>6 sáv (BS-RoFormer)<br>ének, dob, basszus, gitár, zongora, egyéb</small></button>
                   <button data-q="fast"><b>Gyors</b><small>4 sáv (HT-Demucs)<br>gyengébb gépekhez</small></button>
                 </div>
+                <label class="switch lb-row" id="lbRow"><input type="checkbox" id="lbSwitch" checked><span class="track"><span class="knob"></span></span><span class="sw-label">Fő- és háttérvokál külön sávon <small>(becruily MelBand Karaoke)</small></span></label>
                 <button class="btn primary wide" id="splitGo"><svg viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10"/></svg>Sávbontás indítása</button>
                 <p class="hint" id="splitHint"></p>
               </div>
@@ -138,7 +140,8 @@
                 <div class="time"><b id="tNow">0:00</b><span>/</span><span id="tDur">0:00</span></div>
                 <div class="presets" id="presets">
                   <button data-p="all">Mind</button>
-                  <button data-p="karaoke" title="Minden, kivéve az éneket">Karaoke</button>
+                  <button data-p="karaoke" title="Fővokál nélkül (a háttérvokál megmarad)">Karaoke</button>
+                  <button data-p="instr" title="Ének nélkül">Instrumentális</button>
                   <button data-p="acapella" title="Csak az ének">A cappella</button>
                   <button data-p="nodrums" title="Minden, kivéve a dobot">Dob nélkül</button>
                   <button data-p="original" title="Az eredeti felvétel">Eredeti</button>
@@ -171,6 +174,8 @@
           <div class="field"><label>Számítási pontosság</label>
             <div class="segmented simple" id="setPrec"><button data-v="fp32">Maximális</button><button data-v="fp16">Kímélő</button></div>
             <p class="hint">A „Maximális” a modellek teljes pontosságú (32 bites) változatát használja – ez a legjobb minőség. A „Kímélő” fele annyi videomemóriával is elfut, hallhatóan alig rosszabb.</p></div>
+          <div class="field"><label class="switch"><input type="checkbox" id="setLeadBack" checked><span class="track"><span class="knob"></span></span><span class="sw-label">Fő- és háttérvokál külön sávon</span></label>
+            <p class="hint">Az ének sávot egy külön modell tovább bontja fővokálra és háttérvokálra (vokálharmóniák, kórus). A Karaoke gomb így a háttérvokált meghagyja.</p></div>
           <div class="field"><label>Több menetes simítás</label>
             <div class="segmented simple" id="setShifts"><button data-v="1">1 menet</button><button data-v="2">2 menet</button><button data-v="3">3 menet</button></div>
             <p class="hint">Több menetnél a dalt kicsit eltolva újra bontja és átlagolja: még tisztább sávok, de arányosan tovább tart.</p></div>

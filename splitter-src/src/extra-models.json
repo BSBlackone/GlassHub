@@ -1,0 +1,25 @@
+{
+  "configs": {
+    "karaoke_becruily": {
+      "family": "roformer",
+      "nfft": 2048,
+      "hopLength": 441,
+      "segmentSamples": 485100,
+      "modelSources": ["Vocals", "Instrumental"],
+      "sources": ["Vocals", "Instrumental"],
+      "normalizeInput": false,
+      "hasTimeBranch": false,
+      "webgpuRequired": true,
+      "license": "see source (becruily/mel-band-roformer-karaoke)"
+    }
+  },
+  "artifacts": {
+    "karaoke_becruily": {
+      "fp16": {
+        "url": "https://github.com/BSBlackone/GlassHub/releases/download/splitter-models/karaoke_becruily_fp16.onnx",
+        "sizeBytes": 876704990,
+        "sha256": "14629be7183eb43ffc18702c81602e0ce7ca99f4593b7c92c766e5af79ac9cfd"
+      }
+    }
+  }
+}

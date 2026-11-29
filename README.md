@@ -49,7 +49,7 @@ A taglistát a tulajdonos aláírja (Ed25519), így a szerver újraindulás utá
 
 ## GlassSplitter: hogyan működik?
 
-- **Sávbontás**: teljesen helyben, a videokártyán (WebGPU, ONNX Runtime Web). Stúdió: BS-RoFormer SW (6 sáv); Stúdió+: ezután MelBand RoFormer (Kim) ének-finomítás, a különbség az „Egyéb” sávba kerül, így a sávok összege az eredeti dal; Gyors: HT-Demucs (4 sáv, processzoron is fut).
+- **Sávbontás**: teljesen helyben, a videokártyán (WebGPU, ONNX Runtime Web). Stúdió: BS-RoFormer SW (6 sáv); fő- és háttérvokál: becruily MelBand RoFormer Karaoke (a `splitter-models` kiadásból, `.github/workflows/models.yml` készíti); Stúdió+: ezután MelBand RoFormer (Kim) ének-finomítás, a különbség az „Egyéb” sávba kerül, így a sávok összege az eredeti dal; Gyors: HT-Demucs (4 sáv, processzoron is fut).
   A modelleket az első bontáskor tölti le a Hugging Face-ről (ellenőrzőösszeggel) ide: `%LOCALAPPDATA%\Glass\splitter\models`.
 - **Hangnem és BPM** (`splitter-src/src/analysis.js`): a tempó a dobsávból (spektrális fluxus, autokorreláció, fázisillesztett finomítás), a hangnem a dob nélküli sávokból és a basszusból (kromagram + Krumhansl/Temperley/EDM profilok, Camelot-kód). Kézzel javítható, tap tempó, metronóm.
 - **Megosztás**: a projekt a Notes-szal azonos módon szinkronizálódik (aláírt taglista, egyszer használható kód). A hangfájlok közvetlenül a gépek között mennek (WebRTC adatcsatorna), ha az nem jön létre, a szerveren át (`n_rel` üzenet, darabolva, visszaigazolással). Átvitel után SHA-256 ellenőrzés.

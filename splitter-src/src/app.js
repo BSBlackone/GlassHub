@@ -15,15 +15,17 @@ const SR = 44100;
 
 /* ================= sávok ================= */
 const STEMS = {
+  lead: { label: 'Fővokál', color: '#f472b6' },
+  backing: { label: 'Háttérvokál', color: '#c084fc' },
   vocals: { label: 'Ének', color: '#f472b6' },
   drums: { label: 'Dob', color: '#fbbf24' },
   bass: { label: 'Basszus', color: '#8b5cf6' },
-  guitar: { label: 'Gitár', color: '#fb7185' },
+  guitar: { label: 'Gitár', color: '#fb923c' },
   piano: { label: 'Zongora', color: '#22d3ee' },
   other: { label: 'Egyéb', color: '#34d399' },
   original: { label: 'Eredeti', color: '#9ca3af' },
 };
-const STEM_ORDER = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'];
+const STEM_ORDER = ['lead', 'backing', 'vocals', 'drums', 'bass', 'guitar', 'piano', 'other'];
 const QUALITY = {
   ultra: { label: 'Stúdió+', models: ['bs_roformer_sw', 'melband_roformer_kim'], gpu: true },
   premium: { label: 'Stúdió', models: ['bs_roformer_sw'], gpu: true },
@@ -33,7 +35,9 @@ const MODEL_INFO = {
   bs_roformer_sw: { name: 'BS-RoFormer SW', desc: '6 sáv: ének, dob, basszus, gitár, zongora, egyéb – a Stúdió minőség alapja' },
   melband_roformer_kim: { name: 'MelBand RoFormer (Kim)', desc: 'Ének-specialista: a Stúdió+ finomításhoz' },
   htdemucs: { name: 'HT-Demucs', desc: '4 sáv, gyors – a Gyors módhoz, videokártya nélkül is fut' },
+  karaoke_becruily: { name: 'MelBand RoFormer Karaoke (becruily)', desc: 'Fő- és háttérvokál szétválasztása az ének sávból' },
 };
+const KARAOKE = 'karaoke_becruily';
 
 /* ================= segédek ================= */
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -609,13 +613,15 @@ async function detectGpu() {
 let MODELS = {};
 async function refreshModels() { try { MODELS = await invoke('models'); } catch { MODELS = {}; } renderModels(); }
 const modelKey = (m, prec) => `${m}_${prec}`;
+const defPrec = m => (m === KARAOKE ? 'fp16' : m === 'htdemucs' ? 'fp32' : (ME.prec || 'fp32'));
+const leadBackOn = q => ME.leadBack !== false && GPU.ok && q !== 'fast';
 function renderModels() {
   $('#models').innerHTML = Object.entries(MODEL_INFO).map(([m, info]) => {
-    const rows = ['fp32', 'fp16'].map(p => {
+    const rows = Object.keys(MODEL_ARTIFACTS[m]).map(p => {
       const k = modelKey(m, p), have = MODELS[k] === MODEL_ARTIFACTS[m][p].sizeBytes;
       return have ? `<span class="st ok">${p === 'fp32' ? 'Maximális' : 'Kímélő'} · ${fmtMB(MODELS[k])}</span><button class="icon-btn" data-del="${k}" title="Törlés (helyet szabadít fel)"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>` : '';
     }).join('');
-    return `<div class="model"><div class="mm"><b>${info.name}</b><small>${info.desc}</small></div>${rows || `<span class="st no">Nincs letöltve · ${fmtMB(MODEL_ARTIFACTS[m][m === 'htdemucs' ? 'fp32' : (ME.prec || 'fp32')].sizeBytes)}</span>`}</div>`;
+    return `<div class="model"><div class="mm"><b>${info.name}</b><small>${info.desc}</small></div>${rows || `<span class="st no">Nincs letöltve · ${fmtMB(MODEL_ARTIFACTS[m][defPrec(m)].sizeBytes)}</span>`}</div>`;
   }).join('');
   $('#models').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     if (!await confirmBox('Modell törlése', 'A modell lekerül a gépről. A következő bontásnál újra letölti a program.', 'Törlés')) return;
@@ -674,37 +680,44 @@ function setRun(stage, pct, info) {
   scheduleList();
 }
 
-async function startSplit(entry, quality) {
+// mode: 'full' (teljes bontás) vagy 'voc' (csak a meglévő ének sáv szétválasztása fő- és háttérvokálra)
+async function startSplit(entry, quality, mode = 'full') {
   if (RUN) { toast('Már fut egy bontás – várd meg, vagy szakítsd meg', 'bad'); return; }
   const fm = files(entry.id), mm = meta(entry.id);
   const orig = [...fm.entries()].find(([, v]) => v.kind === 'original');
-  if (!orig || entry.have?.[orig[0]] !== orig[1].sha) { toast('Az eredeti dal még nincs meg ezen a gépen', 'bad'); return; }
-  const Q = QUALITY[quality];
-  if (Q.gpu && !GPU.ok) { toast('Ehhez a minőséghez videokártyás gyorsítás (WebGPU) kell', 'bad'); return; }
+  const vocF = [...fm.entries()].find(([, v]) => v.kind === 'stem' && v.stem === 'vocals');
+  if (mode === 'full' && (!orig || entry.have?.[orig[0]] !== orig[1].sha)) { toast('Az eredeti dal még nincs meg ezen a gépen', 'bad'); return; }
+  if (mode === 'voc' && (!vocF || entry.have?.[vocF[0]] !== vocF[1].sha)) { toast('Ehhez a projektnek kell egy ének sáv', 'bad'); return; }
+  const Q = mode === 'voc' ? { label: mm.get('quality') && QUALITY[mm.get('quality')]?.label || 'Stúdió', models: [], gpu: true } : QUALITY[quality];
+  const leadBack = mode === 'voc' || leadBackOn(quality);
+  if ((Q.gpu || leadBack) && !GPU.ok) { toast('Ehhez videokártyás gyorsítás (WebGPU) kell', 'bad'); return; }
   let prec = quality === 'fast' ? 'fp32' : (ME.prec || 'fp32');
   const shifts = Math.max(1, Math.min(3, +ME.shifts || 1));
-  const steps = ['Modell', 'Betöltés', 'Sávbontás', ...(Q.models.length > 1 ? ['Ének finomítása'] : []), 'Mentés', 'Hangnem és tempó'];
+  // menetek: [modell, pontosság, súly a folyamatjelzőn]
+  const precOf = m => (m === KARAOKE ? 'fp16' : m === 'htdemucs' ? 'fp32' : prec);
+  const passes = [...Q.models, ...(leadBack ? [KARAOKE] : [])];
+  const PW = { bs_roformer_sw: 50, melband_roformer_kim: 24, htdemucs: 60, [KARAOKE]: 20 };
+  const totalW = passes.reduce((a, m) => a + PW[m], 0);
+  const steps = ['Modell', ...(mode === 'full' ? ['Sávbontás'] : []), ...(Q.models.length > 1 ? ['Ének finomítása'] : []), ...(leadBack ? ['Fő/háttérvokál'] : []), 'Mentés', ...(mode === 'full' ? ['Hangnem és tempó'] : [])];
   const abort = new AbortController();
   RUN = { id: entry.id, abort, stage: 'Előkészítés…', pct: 0, steps, step: 0, info: '' };
   mixer.stop();
   renderProject();
-  const W = Q.models.length > 1 ? { dl: 8, load: 4, sep: 52, sep2: 24, save: 6, an: 6 } : { dl: 10, load: 5, sep: 72, sep2: 0, save: 7, an: 6 };
+  const DL = 8, SAVE = 6, AN = mode === 'full' ? 5 : 0, SEP = 100 - DL - SAVE - AN;
   const t0 = performance.now();
-  let audio = null, sep = null;
+  let sep = null;
+  const checkAbort = () => { if (abort.signal.aborted) throw new DOMException('megszakítva', 'AbortError'); };
   try {
     // 1) modellek letöltése (egyszer)
-    for (let i = 0; i < Q.models.length; i++) {
-      const m = Q.models[i], k = modelKey(m, prec);
-      if (MODELS[k] !== MODEL_ARTIFACTS[m][prec].sizeBytes) {
-        await ensureModel(m, prec, (got, total, verify) => setRun(verify ? `Modell ellenőrzése: ${MODEL_INFO[m].name}` : `Modell letöltése: ${MODEL_INFO[m].name}`, W.dl * (i + got / total) / Q.models.length, `${fmtMB(got)} / ${fmtMB(total)} · csak az első alkalommal`));
+    for (let i = 0; i < passes.length; i++) {
+      const m = passes[i], p = precOf(m);
+      if (MODELS[modelKey(m, p)] !== MODEL_ARTIFACTS[m][p].sizeBytes) {
+        await ensureModel(m, p, (got, total, verify) => setRun(verify ? `Modell ellenőrzése: ${MODEL_INFO[m].name}` : `Modell letöltése: ${MODEL_INFO[m].name}`, DL * (i + got / total) / passes.length, `${fmtMB(got)} / ${fmtMB(total)} · csak az első alkalommal`));
       }
-      if (abort.signal.aborted) throw new DOMException('megszakítva', 'AbortError');
+      checkAbort();
     }
     RUN.step = 1;
-    setRun('Dal beolvasása…', W.dl, '');
-    audio = await decodeFile(`${pdir(entry.id)}/${orig[0]}`);
-    mm.set('dur', audio.duration);
-    // 2–3) bontás
+    setRun('Hang beolvasása…', DL, '');
     const load = async (m, p) => {
       setRun(`Betöltés a ${GPU.ok && m !== 'htdemucs' ? 'videokártyára' : 'memóriába'}: ${MODEL_INFO[m].name}`, null, 'ez eltarthat fél percig');
       return Separator.load(m, {
@@ -712,81 +725,107 @@ async function startSplit(entry, quality) {
         modelUrl: fsx.url(`models/${modelKey(m, p)}.onnx`),
       });
     };
-    try { sep = await load(Q.models[0], prec); }
-    catch (e) {
-      if (abort.signal.aborted || prec !== 'fp32' || !Q.gpu) throw e;
-      // kevés videomemória: a kímélő változattal próbáljuk
-      console.warn(e);
-      toast('A teljes pontosságú modell nem fért el a videokártyán – a kímélő változattal folytatom', '');
-      prec = 'fp16';
-      for (const m of Q.models) await ensureModel(m, prec, (got, total) => setRun(`Modell letöltése: ${MODEL_INFO[m].name} (kímélő)`, null, `${fmtMB(got)} / ${fmtMB(total)}`));
-      sep = await load(Q.models[0], prec);
-    }
-    RUN.step = 2;
-    const backend = sep.backend;
-    setRun('Sávbontás…', W.dl + W.load, backend === 'webgpu' ? 'a videokártyán' : 'a processzoron (lassabb)');
-    const tS = performance.now();
-    const res = await sep.separate(audio, {
-      shifts, signal: abort.signal, onProgress: p => {
-        const el = (performance.now() - tS) / 1000, left = p.fraction > 0.02 ? el / p.fraction - el : 0;
-        setRun(`Sávbontás: ${p.segIdx}. / ${p.totalSegs} szakasz`, W.dl + W.load + W.sep * p.fraction, left ? `még kb. ${fmtTime(left)} · ${backend === 'webgpu' ? 'videokártya' : 'processzor'}` : '');
-      },
-    });
-    await sep.unload(); sep = null;
-    const stems = res.stems;
-    if (Q.models.length > 1) {
-      RUN.step = 3;
-      sep = await load(Q.models[1], prec);
-      const tK = performance.now();
-      const r2 = await sep.separate(audio, {
-        shifts, signal: abort.signal, onProgress: p => {
-          const el = (performance.now() - tK) / 1000, left = p.fraction > 0.02 ? el / p.fraction - el : 0;
-          setRun(`Ének finomítása: ${p.segIdx}. / ${p.totalSegs} szakasz`, W.dl + W.load + W.sep + W.sep2 * p.fraction, left ? `még kb. ${fmtTime(left)}` : '');
+    let done = 0; // eddigi menetek súlya
+    const run = async (m, audio, label) => {
+      let p = precOf(m);
+      try { sep = await load(m, p); }
+      catch (e) {
+        if (abort.signal.aborted || p !== 'fp32' || m === 'htdemucs') throw e;
+        // kevés videomemória: a kímélő változattal próbáljuk
+        console.warn(e);
+        toast('A teljes pontosságú modell nem fért el a videokártyán – a kímélő változattal folytatom', '');
+        prec = p = 'fp16';
+        await ensureModel(m, p, (got, total) => setRun(`Modell letöltése: ${MODEL_INFO[m].name} (kímélő)`, null, `${fmtMB(got)} / ${fmtMB(total)}`));
+        sep = await load(m, p);
+      }
+      const backend = sep.backend, tS = performance.now(), base = DL + SEP * done / totalW, w = SEP * PW[m] / totalW;
+      setRun(label + '…', base, backend === 'webgpu' ? 'a videokártyán' : 'a processzoron (lassabb)');
+      const r = await sep.separate(audio, {
+        shifts, signal: abort.signal, onProgress: pr => {
+          const el = (performance.now() - tS) / 1000, left = pr.fraction > 0.02 ? el / pr.fraction - el : 0;
+          setRun(`${label}: ${pr.segIdx}. / ${pr.totalSegs} szakasz`, base + w * pr.fraction, left ? `még kb. ${fmtTime(left)} · ${backend === 'webgpu' ? 'videokártya' : 'processzor'}` : '');
         },
       });
       await sep.unload(); sep = null;
-      // a tisztább ének lesz az ének sáv; ami a kettő közti különbség (áthallás), az az "egyéb" sávba kerül,
-      // így a sávok összege továbbra is pontosan az eredeti dal
-      const v1 = stems.vocals, v2 = r2.stems.vocals, o = stems.other;
-      for (let i = 0; i < v1.length; i++) { o[i] += v1[i] - v2[i]; v1[i] = v2[i]; }
+      done += PW[m];
+      return r.stems;
+    };
+    let stems;
+    if (mode === 'full') {
+      const audio = await decodeFile(`${pdir(entry.id)}/${orig[0]}`);
+      mm.set('dur', audio.duration);
+      stems = await run(Q.models[0], audio, 'Sávbontás');
+      RUN.step++;
+      if (Q.models.length > 1) {
+        const s2 = await run(Q.models[1], audio, 'Ének finomítása');
+        // a tisztább ének lesz az ének sáv; ami a kettő közti különbség (áthallás), az az "egyéb" sávba kerül,
+        // így a sávok összege továbbra is pontosan az eredeti dal
+        const v1 = stems.vocals, v2 = s2.vocals, o = stems.other;
+        for (let i = 0; i < v1.length; i++) { o[i] += v1[i] - v2[i]; v1[i] = v2[i]; }
+        RUN.step++;
+      }
+    } else {
+      const vb = await decodeFile(`${pdir(entry.id)}/${vocF[0]}`);
+      stems = { vocals: interleave(vb) };
     }
-    // 4) mentés
-    RUN.step++;
+    const vocalsAll = stems.vocals;
+    if (leadBack && vocalsAll) {
+      // fő- és háttérvokál: a karaoke modell a (már tiszta) ének sávból választja le a fővokált,
+      // a maradék a háttérvokál – a kettő összege pontosan az ének sáv
+      const n = vocalsAll.length / 2;
+      const ab = new AudioBuffer({ numberOfChannels: 2, length: n, sampleRate: SR });
+      const L = new Float32Array(n), R = new Float32Array(n);
+      for (let i = 0; i < n; i++) { L[i] = vocalsAll[2 * i]; R[i] = vocalsAll[2 * i + 1]; }
+      ab.copyToChannel(L, 0); ab.copyToChannel(R, 1);
+      const ks = await run(KARAOKE, ab, 'Fő- és háttérvokál');
+      const lead = ks[MODEL_CONFIGS[KARAOKE].modelSources[0]];
+      const back = new Float32Array(vocalsAll.length);
+      for (let i = 0; i < back.length; i++) back[i] = vocalsAll[i] - lead[i];
+      stems.lead = lead; stems.backing = back;
+      delete stems.vocals;
+      RUN.step++;
+    }
+    // mentés
     const names = STEM_ORDER.filter(s => stems[s]);
     const dir = pdir(entry.id);
     const produced = {};
     for (let i = 0; i < names.length; i++) {
       const s = names[i];
-      setRun(`Mentés: ${STEMS[s].label}`, W.dl + W.load + W.sep + W.sep2 + W.save * i / names.length, '');
+      setRun(`Mentés: ${STEMS[s].label}`, DL + SEP + SAVE * i / names.length, '');
       const wav = encodeWav16(stems[s]);
       await fsx.write(`${dir}/${s}.wav`, wav);
       produced[s] = { size: wav.byteLength, sha: await fsx.sha(`${dir}/${s}.wav`) };
     }
-    // 5) hangnem és tempó
     RUN.step++;
-    setRun('Hangnem és tempó elemzése…', 100 - W.an, '');
-    const n = stems[names[0]].length / 2;
-    const mono = (arrs, w) => { const out = new Float32Array(n); arrs.forEach((a, j) => { if (!a) return; const g = w ? w[j] : 1; for (let i = 0; i < n; i++) out[i] += (a[2 * i] + a[2 * i + 1]) * 0.5 * g; }); return out; };
-    const drums = stems.drums ? mono([stems.drums]) : null;
-    const harm = mono([stems.bass, stems.other, stems.guitar, stems.piano, stems.vocals], [0.6, 1, 1, 1, 0.5]);
-    const bass = stems.bass ? mono([stems.bass]) : null;
-    const an = await analysisWorker({ drums, mix: drums ? null : mono([stems.other, stems.vocals]), harm, bass, sr: SR });
+    // hangnem és tempó (csak teljes bontásnál)
+    let an = null;
+    if (mode === 'full') {
+      setRun('Hangnem és tempó elemzése…', 100 - AN, '');
+      const n = stems[names[0]].length / 2;
+      const mono = (arrs, w) => { const out = new Float32Array(n); arrs.forEach((a, j) => { if (!a) return; const g = w ? w[j] : 1; for (let i = 0; i < n; i++) out[i] += (a[2 * i] + a[2 * i + 1]) * 0.5 * g; }); return out; };
+      const drums = stems.drums ? mono([stems.drums]) : null;
+      const harm = mono([stems.bass, stems.other, stems.guitar, stems.piano, vocalsAll], [0.6, 1, 1, 1, 0.5]);
+      const bass = stems.bass ? mono([stems.bass]) : null;
+      an = await analysisWorker({ drums, mix: drums ? null : mono([stems.other, vocalsAll]), harm, bass, sr: SR });
+    }
     // a projekt frissítése (ez szinkronizálódik a barátodhoz is)
-    const oldStems = [...fm.entries()].filter(([, v]) => v.kind === 'stem').map(([k]) => k);
+    const oldStems = [...fm.entries()].filter(([, v]) => v.kind === 'stem').map(([k, v]) => [k, v.stem]);
     docs.get(entry.id).doc.transact(() => {
-      for (const k of oldStems) if (!produced[k.replace(/\.wav$/, '')]) fm.delete(k);
+      for (const [k, s] of oldStems) if (!produced[s] && (mode === 'full' || s === 'vocals')) fm.delete(k);
       for (const [s, v] of Object.entries(produced)) fm.set(`${s}.wav`, { ...v, kind: 'stem', stem: s, by: ME.name });
-      if (an.tempo?.bpm) { mm.set('bpm', an.tempo.bpm); mm.set('bpmConf', an.tempo.confidence); mm.set('beat', an.tempo.beatOffset); mm.set('bpmCands', an.tempo.candidates); }
-      if (an.key) { mm.set('key', { tonic: an.key.tonic, minor: an.key.minor }); mm.set('keyConf', an.key.confidence); mm.set('keyCands', an.key.candidates.map(c => ({ tonic: c.tonic, minor: c.minor }))); }
-      mm.set('model', `${Q.label} · ${prec === 'fp32' ? 'maximális' : 'kímélő'} pontosság${shifts > 1 ? ` · ${shifts} menet` : ''}`);
-      mm.set('quality', quality);
+      if (an?.tempo?.bpm && !mm.get('bpmManual')) { mm.set('bpm', an.tempo.bpm); mm.set('bpmConf', an.tempo.confidence); mm.set('beat', an.tempo.beatOffset); mm.set('bpmCands', an.tempo.candidates); }
+      if (an?.key && !mm.get('keyManual')) { mm.set('key', { tonic: an.key.tonic, minor: an.key.minor }); mm.set('keyConf', an.key.confidence); mm.set('keyCands', an.key.candidates.map(c => ({ tonic: c.tonic, minor: c.minor }))); }
+      if (mode === 'full') {
+        mm.set('model', `${Q.label} · ${prec === 'fp32' ? 'maximális' : 'kímélő'} pontosság${shifts > 1 ? ` · ${shifts} menet` : ''}${leadBack ? ' · fő/háttérvokál' : ''}`);
+        mm.set('quality', quality);
+      } else mm.set('model', (mm.get('model') || Q.label).replace(/ · fő\/háttérvokál$/, '') + ' · fő/háttérvokál');
       mm.set('splitBy', ME.name);
     });
     for (const [s, v] of Object.entries(produced)) (entry.have ||= {})[`${s}.wav`] = v.sha;
+    if (leadBack) { fsx.del(`${dir}/vocals.wav`).catch(() => {}); delete entry.have['vocals.wav']; }
     saveIndex();
     xfer.hello(entry);
-    const secs = (performance.now() - t0) / 1000;
-    toast(`Kész! ${names.length} sáv ${fmtTime(secs)} alatt`, 'ok');
+    toast(`Kész! ${names.length} sáv ${fmtTime((performance.now() - t0) / 1000)} alatt`, 'ok');
     RUN = null;
     renderProject();
   } catch (e) {
@@ -990,8 +1029,11 @@ const mixer = (() => {
     if (!loadedFor) return;
     const st = S(loadedFor);
     st.solo = {}; st.mute = { original: true }; st.preset = p;
-    if (p === 'karaoke') st.mute.vocals = true;
-    if (p === 'acapella') for (const t of tracks) if (t.name !== 'vocals') st.mute[t.name] = true;
+    const VOC = ['vocals', 'lead', 'backing'];
+    // karaoke: a fővokál nélkül (a háttérvokál marad, mint a profi karaoke alapokban); instrumentális: semmi ének
+    if (p === 'karaoke') { st.mute.vocals = true; st.mute.lead = true; }
+    if (p === 'instr') for (const v of VOC) st.mute[v] = true;
+    if (p === 'acapella') for (const t of tracks) if (!VOC.includes(t.name)) st.mute[t.name] = true;
     if (p === 'nodrums') st.mute.drums = true;
     if (p === 'original') { for (const t of tracks) st.mute[t.name] = true; st.mute.original = false; }
     applyGains();
@@ -1011,7 +1053,7 @@ const mixer = (() => {
     const tmp = `${pdir(entry.id)}/mix-export.wav`;
     await fsx.write(tmp, encodeWav16(interleave(out)));
     const st = S(loadedFor);
-    const tag = st.preset === 'karaoke' ? 'karaoke' : st.preset === 'acapella' ? 'a cappella' : st.preset === 'nodrums' ? 'dob nélkül' : 'saját keverés';
+    const tag = st.preset === 'instr' ? 'instrumentális' : st.preset === 'karaoke' ? 'karaoke' : st.preset === 'acapella' ? 'a cappella' : st.preset === 'nodrums' ? 'dob nélkül' : 'saját keverés';
     setStatus('ok', 'Kész');
     await exportFile(entry, 'mix-export.wav', tag, true);
     fsx.del(tmp).catch(() => {});
@@ -1117,12 +1159,14 @@ function renderProject() {
     const q = QUALITY[e._q] && (!QUALITY[e._q].gpu || GPU.ok) ? e._q : (ME.quality && (!QUALITY[ME.quality].gpu || GPU.ok) ? ME.quality : (GPU.ok ? 'ultra' : 'fast'));
     e._q = q;
     $$('#qualityPick button').forEach(b => { b.classList.toggle('on', b.dataset.q === q); b.disabled = QUALITY[b.dataset.q].gpu && !GPU.ok; });
-    const need = QUALITY[q].models.map(m => { const p = q === 'fast' ? 'fp32' : (ME.prec || 'fp32'); return MODELS[modelKey(m, p)] === MODEL_ARTIFACTS[m][p].sizeBytes ? 0 : MODEL_ARTIFACTS[m][p].sizeBytes; }).reduce((a, b) => a + b, 0);
+    const need = [...QUALITY[q].models, ...(leadBackOn(q) ? [KARAOKE] : [])].map(m => { const p = defPrec(m); return MODELS[modelKey(m, p)] === MODEL_ARTIFACTS[m][p].sizeBytes ? 0 : MODEL_ARTIFACTS[m][p].sizeBytes; }).reduce((a, b) => a + b, 0);
+    $('#lbSwitch').checked = ME.leadBack !== false; $('#lbRow').classList.toggle('hidden', !GPU.ok || q === 'fast');
     $('#splitHint').innerHTML = (need ? `Az első alkalommal a program letölti a modellt (${fmtMB(need)}), utána internet nélkül is megy. ` : '') +
       (GPU.ok ? 'A bontás a videokártyádon fut; egy 4 perces dal jó kártyán 1–3 perc.' : 'Videokártyás gyorsítás nélkül a bontás a processzoron fut, ez lassabb.');
     $('#splitGo').disabled = false;
   }
   if (running) setRun();
+  $('#moreMenu [data-m=leadback]').classList.toggle('hidden', !stems.some(v => v.stem === 'vocals') || running);
   xfer.setBox();
   $('#pRole').textContent = e.revoked ? 'A hozzáférésedet visszavonták – a helyi másolat megmaradt' : e.role === 'owner' ? '' : 'Megosztották veled';
   const total = [...fm.entries()].filter(([f, v]) => e.have?.[f] === v.sha).reduce((a, [, v]) => a + (v.size || 0), 0);
@@ -1205,6 +1249,10 @@ $('#moreMenu').onclick = async ev => {
     }
     case 'exportmix': mixer.exportMix(e).catch(er => toast('Nem sikerült: ' + er, 'bad')); break;
     case 'resplit': e._resplit = true; renderProject(); break;
+    case 'leadback': {
+      if (!GPU.ok) return toast('Ehhez videokártyás gyorsítás (WebGPU) kell', 'bad');
+      startSplit(e, meta(e.id).get('quality') || 'premium', 'voc'); break;
+    }
     case 'folder': invoke('open', { path: pdir(e.id) }).catch(er => toast(String(er), 'bad')); break;
     case 'delete': deleteProject(e); break;
   }
@@ -1356,6 +1404,7 @@ function bindSettings() {
   seg($('#setQuality'), 'quality', GPU.ok ? 'ultra' : 'fast', () => renderProject());
   seg($('#setPrec'), 'prec', 'fp32', () => { renderModels(); renderProject(); });
   seg($('#setShifts'), 'shifts', '1');
+  for (const id of ['#setLeadBack', '#lbSwitch']) { $(id).checked = ME.leadBack !== false; $(id).onchange = () => { ME.leadBack = $(id).checked; saveMe(); $('#setLeadBack').checked = $('#lbSwitch').checked = ME.leadBack; renderProject(); }; }
   $('#setName').value = ME.name;
   $('#setName').onchange = () => {
     ME.name = $('#setName').value.trim() || ME.name; $('#setName').value = ME.name; saveMe();

@@ -232,11 +232,11 @@ pub fn p_models() -> serde_json::Value {
     m.into()
 }
 
-/// modell letöltése a Hugging Face-ről (folyamat: "p-dl" esemény), méret- és SHA-256 ellenőrzéssel
+/// modell letöltése a Hugging Face-ről (vagy a GlassHub splitter-models kiadásából) (folyamat: "p-dl" esemény), méret- és SHA-256 ellenőrzéssel
 #[tauri::command]
 pub async fn p_model_get(app: tauri::AppHandle, name: String, url: String, size: u64, sha: String) -> Result<(), String> {
     use futures_util::StreamExt;
-    if !url.starts_with("https://huggingface.co/") {
+    if !url.starts_with("https://huggingface.co/") && !url.starts_with("https://github.com/BSBlackone/GlassHub/releases/download/splitter-models/") {
         return Err("ismeretlen letöltési cím".into());
     }
     let dst = model_path(&name)?;
