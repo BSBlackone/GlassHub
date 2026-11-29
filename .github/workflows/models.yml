@@ -1,10 +1,14 @@
 # GlassSplitter: fő/háttérvokál (karaoke) modellek átalakítása böngészőben futtatható ONNX-re (unblend)
-# Csak kézzel vagy e fájl módosításakor fut; az eredmény egy letölthető „artifact”.
+# Csak kézzel vagy e fájl módosításakor fut. Az eredmény a „splitter-models” kiadásba kerül
+# (előzetes kiadásként, így a GlassHub frissítés-keresője nem veszi „legfrissebbnek”).
+# A becruily karaoke modell fp32-ben 1,7 GB – ez a böngészős motorban nem fér el, ezért fp16 (vegyes pontosság).
 name: Splitter modellek
 on:
   workflow_dispatch:
   push:
     paths: ['.github/workflows/models.yml']
+permissions:
+  contents: write
 jobs:
   export:
     runs-on: ubuntu-latest
@@ -15,9 +19,6 @@ jobs:
           - name: karaoke_becruily
             ckpt: https://huggingface.co/becruily/mel-band-roformer-karaoke/resolve/main/mel_band_roformer_karaoke_becruily.ckpt
             cfg: https://huggingface.co/becruily/mel-band-roformer-karaoke/resolve/main/config_karaoke_becruily.yaml
-          - name: karaoke_aufr33
-            ckpt: https://huggingface.co/jarredou/aufr33-viperx-karaoke-melroformer-model/resolve/main/mel_band_roformer_karaoke_aufr33_viperx_sdr_10.1956.ckpt
-            cfg: https://huggingface.co/jarredou/aufr33-viperx-karaoke-melroformer-model/resolve/main/config_mel_band_roformer_karaoke.yaml
     steps:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
@@ -34,7 +35,6 @@ jobs:
         run: |
           unblend models import model.ckpt --name ${{ matrix.name }} --config config.yaml --license "see source" --note "${{ matrix.ckpt }}"
           unblend models info ${{ matrix.name }} || true
-          unblend export-onnx -m ${{ matrix.name }} --precision fp32 --static-batch -o ${{ matrix.name }}_fp32.onnx
           unblend export-onnx -m ${{ matrix.name }} --precision fp16 --static-batch -o ${{ matrix.name }}_fp16.onnx
           python - <<'PY'
           import onnx, hashlib, os, glob
@@ -45,9 +45,11 @@ jobs:
               print('  in:', [(i.name, [d.dim_value or d.dim_param for d in i.type.tensor_type.shape.dim]) for i in m.graph.input])
               print('  out:', [(o.name, [d.dim_value or d.dim_param for d in o.type.tensor_type.shape.dim]) for o in m.graph.output])
           PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.name }}
-          path: '*.onnx'
-          retention-days: 7
-          compression-level: 0
+      - name: Közzététel a splitter-models kiadásban
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view splitter-models -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create splitter-models -R "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "GlassSplitter modellek" --notes "A GlassHub Splitter fül letölthető modelljei (nem program-frissítés). Fő/háttérvokál: becruily MelBand RoFormer Karaoke, ONNX (unblend export)."
+          gh release upload splitter-models -R "$GITHUB_REPOSITORY" --clobber *.onnx
