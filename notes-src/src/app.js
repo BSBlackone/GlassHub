@@ -312,6 +312,8 @@ function onMessage(m) {
     case 'n_redeemed': {
       const body = verifyAcl(m.note, m.acl);
       if (!body) { joinBusy(false); toast('A meghívó érvénytelen', 'bad'); return; }
+      // GlassSplitter projekt kódja (azonosító: <kulcs>.sp<12 karakter>) – az a Splitter fülön használható
+      if (/^[A-Za-z0-9_-]{43}\.sp[A-Za-z0-9_-]{12}$/.test(m.note)) { joinBusy(false); toast('Ez egy GlassSplitter projekt kódja – a Splitter fülön írd be', 'bad'); return; }
       joinBusy(false);
       closeModal($('#joinModal'));
       let e = INDEX.find(x => x.id === m.note);

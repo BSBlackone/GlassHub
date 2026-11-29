@@ -10,9 +10,10 @@ const MODS = [
   { id: 'cam', name: 'Cam', src: 'm/cam/index.html', icon: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><circle cx="12" cy="9" r="2.6"/>' },
   { id: 'key', name: 'Key', src: 'm/key/index.html', icon: '<rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>' },
   { id: 'notes', name: 'Notes', src: 'm/notes/index.html', icon: '<path d="M6 3h9l4 4v14H6Z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>' },
+  { id: 'splitter', name: 'Splitter', src: 'm/splitter/index.html', icon: '<path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10"/>' },
   { id: 'download', name: 'Download', src: 'm/download/index.html', icon: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>' },
 ];
-const FULL = { home: 'Kezdőlap', share: 'GlassShare', cam: 'GlassCam', key: 'GlassKey', download: 'GlassDownload', notes: 'GlassHub Notes' };
+const FULL = { home: 'Kezdőlap', share: 'GlassShare', cam: 'GlassCam', key: 'GlassKey', download: 'GlassDownload', notes: 'GlassHub Notes', splitter: 'GlassSplitter' };
 const frames = {}, tabs = {}, pills = {};
 let active = null;
 
@@ -103,8 +104,8 @@ document.querySelectorAll('[data-win]').forEach(b => b.onclick = () => {
   ({ min: () => w.minimize(), max: () => w.toggleMaximize(), close: () => w.close() })[b.dataset.win]();
 });
 document.addEventListener('visibilitychange', () => { if (active) send(active, { type: 'active', on: !document.hidden }); });
-// Ctrl+1..6: gyors váltás
-addEventListener('keydown', e => { if (e.ctrlKey && !e.shiftKey && /^[1-6]$/.test(e.key)) { show(MODS[+e.key - 1].id); e.preventDefault(); } });
+// Ctrl+1..7: gyors váltás
+addEventListener('keydown', e => { if (e.ctrlKey && !e.shiftKey && /^[1-7]$/.test(e.key)) { show(MODS[+e.key - 1].id); e.preventDefault(); } });
 
 /* ---------- indulás: az utolsó fül azonnal, a többi rész kicsit később (a háttérben is futniuk kell) ---------- */
 const first = safe(() => localStorage.getItem('hub.tab')) || 'home';

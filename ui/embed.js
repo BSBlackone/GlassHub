@@ -7,7 +7,12 @@
   const P = window.parent !== window ? window.parent : null;
   if (P && P.__TAURI__) {
     const T = P.__TAURI__;
-    const invoke = (cmd, args, opts) => T.core.invoke(cmd.startsWith('plugin:') ? cmd : PRE + cmd, args, opts);
+    // nyers bájtok (Uint8Array) a főablak saját típusává alakítva, különben a Tauri nem ismeri fel
+    const raw = a => {
+      if (!a || !ArrayBuffer.isView(a) || a instanceof P.Uint8Array) return a;
+      const c = new P.Uint8Array(a.byteLength); c.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)); return c;
+    };
+    const invoke = (cmd, args, opts) => T.core.invoke(cmd.startsWith('plugin:') ? cmd : PRE + cmd, raw(args), opts);
     window.__TAURI__ = Object.assign({}, T, { core: Object.assign({}, T.core, { invoke }) });
   }
   document.documentElement.classList.add('embedded', 'mod-' + MOD);

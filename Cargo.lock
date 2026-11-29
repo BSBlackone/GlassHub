@@ -1974,7 +1974,7 @@ dependencies = [
 
 [[package]]
 name = "glasshub"
-version = "2.1.1"
+version = "2.2.0"
 dependencies = [
  "chrono",
  "futures-util",
@@ -1986,6 +1986,7 @@ dependencies = [
  "reqwest 0.12.28",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

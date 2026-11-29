@@ -41,6 +41,7 @@ const IC = {
   down: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
   app: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12h8M12 8v8"/>',
   note: '<path d="M6 3h9l4 4v14H6Z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
+  split: '<path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
   play: '<path d="M7 4.5v15l12.5-7.5Z"/>',
@@ -64,6 +65,7 @@ const MODS = [
   { id: 'cam', name: 'GlassCam', desc: 'A telefonod kamerája webkameraként a gépen. Pro: háttér elmosás és szűrők.', icon: 'cam', c1: '#db2777', c2: '#f472b6', mac: 'macOS-en a virtuális kamera még nem érhető el' },
   { id: 'key', name: 'GlassKey', desc: 'Egy billentyűzet és egér több géphez, a képernyő szélén átlépve. Mac és Windows között is.', icon: 'key', c1: '#0d9488', c2: '#34d399' },
   { id: 'notes', name: 'Notes', desc: 'Közös jegyzetek élőben: meghívókóddal vagy QR-kóddal, gépen és telefonon is, formázással.', icon: 'note', c1: '#6366f1', c2: '#22d3ee' },
+  { id: 'splitter', name: 'GlassSplitter', desc: 'Dalok sávokra bontása stúdióminőségben (ének, dob, basszus, gitár, zongora), hangnem és BPM, megosztás kóddal.', icon: 'split', c1: '#a855f7', c2: '#f472b6' },
   { id: 'download', name: 'GlassDownload', desc: 'Letöltéskezelő szüneteltetéssel, sebességkorláttal és ütemezéssel.', icon: 'down', c1: '#f59e0b', c2: '#fb7185' },
 ];
 const status = {}; // mod → { text, ok, bad }

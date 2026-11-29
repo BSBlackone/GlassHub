@@ -1,6 +1,6 @@
 // GlassHub – az összes Glass alkalmazás egyetlen programban (Tauri + Rust)
 // Részek: GlassShare (képernyőmegosztás + távvezérlés), GlassCam (+Pro), GlassKey, GlassDownload.
-// Minden rész a saját parancsait előtaggal kapja: s_ (Share), c_ (Cam), k_ (Key), d_ (Download), h_ (Hub).
+// Minden rész a saját parancsait előtaggal kapja: s_ (Share), c_ (Cam), k_ (Key), d_ (Download), n_ (Notes), p_ (Splitter), h_ (Hub).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod cam;
@@ -9,6 +9,7 @@ mod hub;
 mod key;
 mod notes;
 mod share;
+mod splitter;
 mod sys;
 #[cfg(all(windows, target_env = "gnu"))]
 mod wv2shim;
@@ -86,12 +87,17 @@ fn main() {
         // második indításkor a már futó ablak jön elő
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| key::show_main(app)))
         .plugin(tauri_plugin_dialog::init())
+        // GlassSplitter: a projektek hangfájljai és a modellek a felületnek (lejátszás, modell betöltés)
+        .register_asynchronous_uri_scheme_protocol("gsplit", |_ctx, req, responder| {
+            std::thread::spawn(move || responder.respond(splitter::protocol(&req)));
+        })
         .invoke_handler(tauri::generate_handler![
             share::s_native_start, share::s_native_stop, share::s_native_offer, share::s_native_answer, share::s_native_candidate, share::s_native_close, share::s_native_send, share::s_native_source, share::s_native_stats, share::s_native_config, share::s_mic_packet, share::s_mic_status, share::s_open_url, share::s_app_info, share::s_monitors, share::s_window_rect, share::s_set_target, share::s_send_input, share::s_send_inputs, share::s_send_input_on, share::s_status, share::s_release_all,
             cam::c_cam_init, cam::c_cam_offer, cam::c_cam_candidate, cam::c_cam_close, cam::c_cam_send, cam::c_cam_opts, cam::c_cam_paused, cam::c_cam_preview, cam::c_pro_config, cam::c_pro_frame, cam::c_pro_mask, cam::c_cam_stats, cam::c_mic_status, cam::c_qr, cam::c_vcam_status, cam::c_vcam_ensure, cam::c_vcam_install_machine, cam::c_vcam_uninstall, cam::c_open_url, cam::c_app_info,
             key::k_state, key::k_connect_lan, key::k_connect_id, key::k_approve, key::k_forget, key::k_set_layout, key::k_set_settings, key::k_app_info, key::k_set_autostart, key::k_open_permission, key::k_hide_window, key::k_quit,
             download::d_get_state, download::d_set_settings, download::d_probe, download::d_add_download, download::d_pause, download::d_resume, download::d_pause_all, download::d_resume_all, download::d_remove, download::d_clear_done, download::d_reschedule, download::d_video_info, download::d_spotify_info, download::d_tools_status, download::d_install_tools, download::d_update_ytdlp, download::d_open_item, download::d_open_dir, download::d_pick_dir, download::d_app_info, download::d_cancel_shutdown,
             notes::n_store_get, notes::n_store_set, notes::n_store_del, notes::n_info, notes::n_open_dir,
+            splitter::p_store_get, splitter::p_store_set, splitter::p_store_del, splitter::p_info, splitter::p_write, splitter::p_read, splitter::p_list, splitter::p_sha, splitter::p_delete, splitter::p_rename, splitter::p_open, splitter::p_export, splitter::p_export_all, splitter::p_models, splitter::p_model_get, splitter::p_model_cancel, splitter::p_model_del,
             hub::h_app_info, hub::h_open_folder, hub::h_open_url, hub::h_devices_load, hub::h_devices_save, hub::h_wake, hub::h_autostart_get, hub::h_autostart_set, hub::h_set_close_to_tray, hub::h_quit, hub::h_hide, hub::h_self_update,
         ])
         .setup(move |app| {
