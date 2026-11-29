@@ -219,7 +219,8 @@ pub async fn h_self_update(app: tauri::AppHandle, url: String, total: u64) -> Re
         return open_external(&url);
     }
     let a2 = app.clone();
-    let exe = tauri::async_runtime::spawn_blocking(move || -> Result<PathBuf, String> {
+    // (program helye, új fájl – ha a cserét csak kilépés után lehet elvégezni)
+    let (exe, deferred) = tauri::async_runtime::spawn_blocking(move || -> Result<(PathBuf, Option<PathBuf>), String> {
         let exe = clean_path(&std::env::current_exe().map_err(|e| e.to_string())?);
         let dir = exe.parent().ok_or("ismeretlen programmappa")?.to_path_buf();
         let stem = exe.file_stem().map(|s| s.to_string_lossy().to_string()).ok_or("ismeretlen programnév")?;
@@ -228,19 +229,40 @@ pub async fn h_self_update(app: tauri::AppHandle, url: String, total: u64) -> Re
         log::info!("frissítés: {url} → {}", new.display());
         download(&a2, &url, &new, total)?;
         let _ = std::fs::remove_file(&old);
-        std::fs::rename(&exe, &old).map_err(|e| {
-            let _ = std::fs::remove_file(&new);
-            format!("A régi verziót nem sikerült félretenni: {e}")
-        })?;
+        if let Err(e) = std::fs::rename(&exe, &old) {
+            // a futó programfájlt valami fogja (pl. vírusirtó, vagy közben kicserélték):
+            // a cserét a kilépés után egy kis segédparancs végzi el
+            log::warn!("a régi verzió nem tehető félre ({e}), csere kilépés után");
+            return Ok((exe, Some(new)));
+        }
         if let Err(e) = std::fs::rename(&new, &exe) {
             let _ = std::fs::rename(&old, &exe);
             return Err(format!("Az új verziót nem sikerült a helyére tenni: {e}"));
         }
-        Ok(exe)
+        Ok((exe, None))
     })
     .await
     .map_err(|e| e.to_string())??;
     crate::shutdown_all();
+    if let Some(new) = deferred {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let q = |p: &Path| format!("\"{}\"", p.display());
+            // ~2 mp várakozás (amíg ez a példány kilép), csere, majd az új verzió indítása
+            let script = format!("ping -n 3 127.0.0.1 >nul & move /Y {} {} >nul & start \"\" {}", q(&new), q(&exe), q(&exe));
+            std::process::Command::new("cmd")
+                .raw_arg(format!("/C {script}"))
+                .current_dir(exe.parent().unwrap_or(Path::new(".")))
+                .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+                .spawn()
+                .map_err(|e| format!("A frissítés letöltődött, de a csere nem indult el: {e}"))?;
+        }
+        #[cfg(not(windows))]
+        let _ = new;
+        app.exit(0);
+        return Ok(());
+    }
     // az új példány indítása előtt engedjük el az egypéldányos zárat: kilépés után indul
     std::process::Command::new(&exe)
         .current_dir(exe.parent().unwrap_or(Path::new(".")))
