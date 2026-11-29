@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::runtime::Handle;
-use webrtc::api::interceptor_registry::{configure_nack, configure_rtcp_reports, configure_twcc_receiver_only};
+use webrtc::api::interceptor_registry::{configure_rtcp_reports, configure_twcc_receiver_only};
+use webrtc::interceptor::nack::generator::Generator;
 use webrtc::api::media_engine::{MediaEngine, MIME_TYPE_H264, MIME_TYPE_OPUS};
 use webrtc::api::setting_engine::SettingEngine;
 use webrtc::api::APIBuilder;
@@ -70,8 +71,11 @@ pub struct Peer {
 impl Peer {
     pub async fn create(ice: Vec<IceServer>, out: Arc<VideoOut>, emit: Arc<dyn Emit>, rt: Handle, mic_on: Arc<AtomicBool>) -> webrtc::error::Result<Arc<Peer>> {
         let mut m = MediaEngine::default();
-        m.register_codec(RTCRtpCodecParameters { capability: h264_cap("42e01f"), payload_type: 106, ..Default::default() }, RTPCodecType::Video)?;
-        m.register_codec(RTCRtpCodecParameters { capability: h264_cap("42001f"), payload_type: 108, ..Default::default() }, RTPCodecType::Video)?;
+        // H.264 profilok: a telefon ajánlatának sorrendje dönt (az új telefonos oldal a High profilt kéri
+        // elsőként: CABAC + 8×8 transzformáció, ugyanannyi bitből látványosan jobb kép)
+        for (pt, prof) in [(106u8, "42e01f"), (108, "42001f"), (112, "640c1f"), (114, "64001f"), (116, "4d001f")] {
+            m.register_codec(RTCRtpCodecParameters { capability: h264_cap(prof), payload_type: pt, ..Default::default() }, RTPCodecType::Video)?;
+        }
         m.register_codec(
             RTCRtpCodecParameters {
                 capability: RTCRtpCodecCapability { mime_type: MIME_TYPE_OPUS.to_owned(), clock_rate: 48000, channels: 2, sdp_fmtp_line: "minptime=10;useinbandfec=1".into(), rtcp_feedback: vec![] },
@@ -81,7 +85,11 @@ impl Peer {
             RTPCodecType::Audio,
         )?;
         let mut reg = Registry::new();
-        reg = configure_nack(reg, &mut m);
+        // újraküldés-kérés (NACK) 20 ms-onként: az alapértelmezett 100 ms-os ütem mellett az elveszett
+        // csomag sosem ért vissza időben, így minden apró Wi-Fi csomagvesztés kifagyasztotta a képet
+        m.register_feedback(RTCPFeedback { typ: "nack".into(), parameter: "".into() }, RTPCodecType::Video);
+        m.register_feedback(RTCPFeedback { typ: "nack".into(), parameter: "pli".into() }, RTPCodecType::Video);
+        reg.add(Box::new(Generator::builder().with_interval(Duration::from_millis(20))));
         reg = configure_rtcp_reports(reg);
         reg = configure_twcc_receiver_only(reg, &mut m)?;
         let mut se = SettingEngine::default();
@@ -248,12 +256,33 @@ async fn video_task(track: Arc<TrackRemote>, out: Arc<VideoOut>, pc_w: std::sync
         }
     });
     // biztonsági PLI a kapcsolat elején, amíg nem jön kép
-    let (tx, rx) = std::sync::mpsc::sync_channel::<crate::jitter::Frame>(6);
+    let (tx, rx) = std::sync::mpsc::sync_channel::<crate::jitter::Frame>(240);
     let out2 = out.clone();
     let pli2 = pli_tx.clone();
     let dec = std::thread::Builder::new().name("glasscam-dec".into()).spawn(move || crate::decode::run(rx, out2, move || {
         let _ = pli2.send(());
     }));
+    // hálózati körülfordulási idő: ennyit érdemes várni egy elveszett csomag újraküldésére
+    let rtt_ms = Arc::new(AtomicU32::new(30));
+    let (rw, pcw2) = (rtt_ms.clone(), pc_w.clone());
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let Some(pc) = pcw2.upgrade() else { break };
+            if matches!(pc.connection_state(), RTCPeerConnectionState::Closed | RTCPeerConnectionState::Failed) {
+                break;
+            }
+            let rep = pc.get_stats().await;
+            drop(pc);
+            for r in rep.reports.values() {
+                if let StatsReportType::CandidatePair(p) = r {
+                    if p.nominated && p.state == webrtc::ice::candidate::CandidatePairState::Succeeded && p.current_round_trip_time > 0.0 {
+                        rw.store((p.current_round_trip_time * 1000.0) as u32, Ordering::Relaxed);
+                    }
+                }
+            }
+        }
+    });
     let mut jb = Jitter::new();
     let mut frames = Vec::new();
     let mut overflow = false;
@@ -271,6 +300,8 @@ async fn video_task(track: Arc<TrackRemote>, out: Arc<VideoOut>, pc_w: std::sync
                 }
             }
         }
+        // várakozás egy hiányzó csomagra: 2 körülfordulás + tartalék (80–260 ms), csak veszteségkor késleltet
+        jb.set_wait(Duration::from_millis((rtt_ms.load(Ordering::Relaxed) as u64 * 2 + 45).clamp(80, 260)));
         jb.pop(&mut frames);
         for mut f in frames.drain(..) {
             if overflow {

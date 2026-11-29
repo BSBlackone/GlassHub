@@ -151,33 +151,69 @@ impl Composer {
                 oy.fill(16);
                 ouv.fill(128);
             }
-            for (r, &(r0, r1, fy)) in p.yy.iter().enumerate() {
-                let a = &ydat[r0 as usize * ys..];
-                let b = &ydat[r1 as usize * ys..];
-                let o = &mut oy[(p.dy + r) * ow + p.dx..][..p.dw];
-                let fy = fy as u32;
-                for (px, &(c0, c1, fx)) in o.iter_mut().zip(p.yx.iter()) {
-                    let fx = fx as u32;
-                    let t = a[c0 as usize] as u32 * (256 - fx) + a[c1 as usize] as u32 * fx;
-                    let s = b[c0 as usize] as u32 * (256 - fx) + b[c1 as usize] as u32 * fx;
-                    *px = ((t * (256 - fy) + s * fy + 32768) >> 16) as u8;
+            let identity = p.dw == w && p.dh == h && p.dx == 0 && p.dy == 0 && !l.mirror && p.yx.first().map(|t| t.2 == 0 && t.0 == 0).unwrap_or(false) && p.yy.first().map(|t| t.2 == 0 && t.0 == 0).unwrap_or(false);
+            if identity {
+                // azonos méret (pl. 1080p telefon → 1080p kamera): méretezés nélküli másolás
+                for r in 0..h {
+                    oy[r * ow..][..w].copy_from_slice(&ydat[r * ys..][..w]);
                 }
-            }
-            for (r, &(r0, r1, fy)) in p.cy.iter().enumerate() {
-                let (ua, ub) = (&udat[r0 as usize * us..], &udat[r1 as usize * us..]);
-                let (va, vb) = (&vdat[r0 as usize * vs..], &vdat[r1 as usize * vs..]);
-                let o = &mut ouv[(p.dy / 2 + r) * ow + p.dx..][..p.dw];
-                let fy = fy as u32;
-                for (i, &(c0, c1, fx)) in p.cx.iter().enumerate() {
-                    let fx = fx as u32;
-                    let (c0, c1) = (c0 as usize, c1 as usize);
-                    let t = ua[c0] as u32 * (256 - fx) + ua[c1] as u32 * fx;
-                    let s = ub[c0] as u32 * (256 - fx) + ub[c1] as u32 * fx;
-                    o[i * 2] = ((t * (256 - fy) + s * fy + 32768) >> 16) as u8;
-                    let t = va[c0] as u32 * (256 - fx) + va[c1] as u32 * fx;
-                    let s = vb[c0] as u32 * (256 - fx) + vb[c1] as u32 * fx;
-                    o[i * 2 + 1] = ((t * (256 - fy) + s * fy + 32768) >> 16) as u8;
+                for r in 0..h / 2 {
+                    let (ua, va) = (&udat[r * us..][..w / 2], &vdat[r * vs..][..w / 2]);
+                    let o = &mut ouv[r * ow..][..w];
+                    for (i, px) in o.chunks_exact_mut(2).enumerate() {
+                        px[0] = ua[i];
+                        px[1] = va[i];
+                    }
                 }
+            } else {
+                // bilineáris méretezés több szálon (sávokra osztva)
+                let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 4);
+                let ydst = &mut oy[p.dy * ow..(p.dy + p.dh) * ow];
+                let cdst = &mut ouv[(p.dy / 2) * ow..(p.dy / 2 + p.dh / 2) * ow];
+                let yrows = p.dh.div_ceil(threads).max(1);
+                let crows = (p.dh / 2).div_ceil(threads).max(1);
+                std::thread::scope(|sc| {
+                    for (ci, chunk) in ydst.chunks_mut(yrows * ow).enumerate() {
+                        let (yy, yx) = (&p.yy[ci * yrows..], &p.yx);
+                        let (dx, dw) = (p.dx, p.dw);
+                        sc.spawn(move || {
+                            for (row, &(r0, r1, fy)) in chunk.chunks_mut(ow).zip(yy.iter()) {
+                                let a = &ydat[r0 as usize * ys..];
+                                let b = &ydat[r1 as usize * ys..];
+                                let o = &mut row[dx..][..dw];
+                                let fy = fy as u32;
+                                for (px, &(c0, c1, fx)) in o.iter_mut().zip(yx.iter()) {
+                                    let fx = fx as u32;
+                                    let t = a[c0 as usize] as u32 * (256 - fx) + a[c1 as usize] as u32 * fx;
+                                    let s = b[c0 as usize] as u32 * (256 - fx) + b[c1 as usize] as u32 * fx;
+                                    *px = ((t * (256 - fy) + s * fy + 32768) >> 16) as u8;
+                                }
+                            }
+                        });
+                    }
+                    for (ci, chunk) in cdst.chunks_mut(crows * ow).enumerate() {
+                        let (cy, cx) = (&p.cy[ci * crows..], &p.cx);
+                        let (dx, dw) = (p.dx, p.dw);
+                        sc.spawn(move || {
+                            for (row, &(r0, r1, fy)) in chunk.chunks_mut(ow).zip(cy.iter()) {
+                                let (ua, ub) = (&udat[r0 as usize * us..], &udat[r1 as usize * us..]);
+                                let (va, vb) = (&vdat[r0 as usize * vs..], &vdat[r1 as usize * vs..]);
+                                let o = &mut row[dx..][..dw];
+                                let fy = fy as u32;
+                                for (i, &(c0, c1, fx)) in cx.iter().enumerate() {
+                                    let fx = fx as u32;
+                                    let (c0, c1) = (c0 as usize, c1 as usize);
+                                    let t = ua[c0] as u32 * (256 - fx) + ua[c1] as u32 * fx;
+                                    let s = ub[c0] as u32 * (256 - fx) + ub[c1] as u32 * fx;
+                                    o[i * 2] = ((t * (256 - fy) + s * fy + 32768) >> 16) as u8;
+                                    let t = va[c0] as u32 * (256 - fx) + va[c1] as u32 * fx;
+                                    let s = vb[c0] as u32 * (256 - fx) + vb[c1] as u32 * fx;
+                                    o[i * 2 + 1] = ((t * (256 - fy) + s * fy + 32768) >> 16) as u8;
+                                }
+                            }
+                        });
+                    }
+                });
             }
         }
         self.out = out;
@@ -215,6 +251,50 @@ fn rotate(p: &Plane, w: usize, h: usize, rot: u32, out: &mut Vec<u8>) {
                     out[(w - 1 - sx) * h + sy] = px;
                 }
             }
+        }
+    }
+}
+
+/// NV12 → kisebb NV12 (előnézet): területátlagoló kicsinyítés, éles és nem recés
+pub fn scale_nv12(nv: &[u8], w: usize, h: usize, dw: usize, dh: usize, out: &mut Vec<u8>) {
+    out.resize(dw * dh * 3 / 2, 0);
+    if dw == w && dh == h {
+        out.copy_from_slice(&nv[..w * h * 3 / 2]);
+        return;
+    }
+    let (y, uv) = nv.split_at(w * h);
+    let (oy, ouv) = out.split_at_mut(dw * dh);
+    // minden célpixelhez a forrás [x0, x1) × [y0, y1) tartomány átlaga
+    let span = |d: usize, s: usize| -> Vec<(usize, usize)> { (0..d).map(|i| (i * s / d, ((i + 1) * s / d).max(i * s / d + 1).min(s))).collect() };
+    let (xs, ys) = (span(dw, w), span(dh, h));
+    for (r, &(y0, y1)) in ys.iter().enumerate() {
+        let o = &mut oy[r * dw..][..dw];
+        for (c, &(x0, x1)) in xs.iter().enumerate() {
+            let mut sum = 0u32;
+            for sy in y0..y1 {
+                for &v in &y[sy * w + x0..sy * w + x1] {
+                    sum += v as u32;
+                }
+            }
+            let n = ((y1 - y0) * (x1 - x0)) as u32;
+            o[c] = ((sum + n / 2) / n) as u8;
+        }
+    }
+    let (cw, ch, dcw, dch) = (w / 2, h / 2, dw / 2, dh / 2);
+    let (xs, ys) = (span(dcw, cw), span(dch, ch));
+    for (r, &(y0, y1)) in ys.iter().enumerate() {
+        let o = &mut ouv[r * dw..][..dcw * 2];
+        for (c, &(x0, x1)) in xs.iter().enumerate() {
+            let (mut su, mut sv) = (0u32, 0u32);
+            for sy in y0..y1 {
+                for sx in x0..x1 {
+                    su += uv[sy * w + sx * 2] as u32;
+                    sv += uv[sy * w + sx * 2 + 1] as u32;
+                }
+            }
+            let n = ((y1 - y0) * (x1 - x0)) as u32;
+            o[c * 2] = ((su + n / 2) / n) as u8;
+            o[c * 2 + 1] = ((sv + n / 2) / n) as u8;
         }
     }
 }

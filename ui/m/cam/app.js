@@ -38,10 +38,13 @@ const api = TAURI ? (() => {
 /* ================= beállítások ================= */
 const DEFAULTS = {
   server: 'wss://glassshare-signal.onrender.com', name: '', mode: 'fill', mirror: false, rotate: 0, outHeight: 1080, mic: false,
-  res: 1080, fps: 30, br: 8, fx: true, tilt: true, autoAccept: true, updateRepo: 'BSBlackone/GlassCam',
+  res: 1080, fps: 30, br: 10, fx: true, tilt: true, autoAccept: true, updateRepo: 'BSBlackone/GlassCam',
 };
 const safeJSON = s => { try { return JSON.parse(s); } catch { return null; } };
 const S = Object.assign({}, DEFAULTS, safeJSON(localStorage.getItem('gc.settings')) || {});
+// régi értékek átírása: a kimenet legfeljebb 1080p, a sávszélesség-fokozatok nagyobbak lettek
+const normRes = v => (+v >= 1080 ? 1080 : 720), normBr = v => (+v <= 4 ? 4 : +v <= 10 ? 10 : 20);
+S.res = normRes(S.res); S.br = normBr(S.br);
 if (/^Blackone111\//i.test(S.updateRepo || '')) S.updateRepo = S.updateRepo.replace(/^Blackone111\//i, 'BSBlackone/');
 const saveSettings = () => { try { localStorage.setItem('gc.settings', JSON.stringify(S)); } catch {} };
 function wsUrl(u) {
@@ -186,7 +189,7 @@ function setState(st) {
   $('#phName').textContent = cam.name || 'Telefon';
   $('#phSub').textContent = st === 'live' ? 'Élő kép' : st === 'connecting' ? 'Kapcsolódás…' : '';
   ['#cFlip', '#cTorch', '#cMic', '#cPause'].forEach(s => $(s).disabled = st !== 'live');
-  if (!on) { $('#batt').classList.add('hidden'); $('#zoomCtl').classList.add('hidden'); setLive(false); $('#pvEmptyT').textContent = 'Várakozás a telefonra'; $('#pvEmptyS').textContent = 'A programokban addig a GlassCam várakozó képe látszik.'; }
+  if (!on) { cam.enc = null; $('#batt').classList.add('hidden'); $('#zoomCtl').classList.add('hidden'); setLive(false); $('#pvEmptyT').textContent = 'Várakozás a telefonra'; $('#pvEmptyS').textContent = 'A programokban addig a GlassCam várakozó képe látszik.'; }
   else if (st === 'connecting') { $('#pvEmptyT').textContent = 'Kapcsolódás a telefonhoz…'; $('#pvEmptyS').textContent = cam.name; }
   clearInterval(cam.statsT);
   if (on) cam.statsT = setInterval(pollStats, 1000);
@@ -200,7 +203,7 @@ if (api) {
     if (p.state === 'connected') { setState('live'); toast(`${cam.name} csatlakozott`, 'ok'); }
     else if (p.state === 'failed') { toast('A kapcsolat a telefonnal megszakadt', 'bad'); cam.phone && dropPhone(false); }
   });
-  api.on('cam-dc', p => { const m = safeJSON(p.data); if (m && m.t === 'info') onInfo(m); });
+  api.on('cam-dc', p => { const m = safeJSON(p.data); if (m && m.t === 'info') onInfo(m); else if (m && m.t === 'enc') cam.enc = m; });
   api.on('cam-use', p => {
     const b = $('#useBadge');
     b.classList.toggle('on', !!p.inUse);
@@ -222,17 +225,58 @@ function onInfo(m) {
   $('#cMic').classList.toggle('on', !!m.mic);
   $('#cPause').classList.toggle('on', !!m.paused);
   api.paused(!!m.paused).catch(() => {});
-  if (m.res) { S.res = m.res; setSeg('#resSeg', m.res); }
+  if (m.res) { S.res = normRes(m.res); setSeg('#resSeg', S.res); }
   if (m.wantFps) { S.fps = m.wantFps; setSeg('#fpsSeg', m.wantFps); }
-  if (m.br) { S.br = m.br; setSeg('#brSeg', m.br); }
+  if (m.br) { S.br = normBr(m.br); setSeg('#brSeg', S.br); }
   if (m.zoom != null) { $('#zoomCtl').classList.remove('hidden'); $('#zoom').value = m.zoom; $('#zoomOut').textContent = (+m.zoom).toFixed(1) + '×'; FX.fillRange($('#zoom')); }
   if (S.mic !== !!m.mic) { S.mic = !!m.mic; pushOpts(); }
 }
 const sendPhone = obj => api.send(JSON.stringify(Object.assign({ t: 'set' }, obj))).catch(e => toast('A telefon nem válaszol: ' + e, 'bad'));
 
 /* ----- előnézet ----- */
-const pv = $('#pv'), pctx = pv.getContext('2d');
-let pvImg = null;
+// Éles előnézet: NV12 kép (legfeljebb 1280×720) WebGL-lel, a színátalakítás a videokártyán fut
+function nv12Renderer(pv) {
+  const glv = (() => {
+  const gl = pv.getContext('webgl', { alpha: false, antialias: false, preserveDrawingBuffer: false });
+  if (!gl) return null;
+  const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}'));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec2 v;uniform sampler2D ty,tc;void main(){float y=1.1644*(texture2D(ty,v).r-.0627);vec2 c=texture2D(tc,v).ra-.502;gl_FragColor=vec4(clamp(vec3(y+1.596*c.y,y-.3918*c.x-.813*c.y,y+2.0172*c.x),0.,1.),1.);}'));
+  gl.linkProgram(pr); gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const tex = i => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+  const ty = tex(0), tc = tex(1);
+  gl.uniform1i(gl.getUniformLocation(pr, 'ty'), 0); gl.uniform1i(gl.getUniformLocation(pr, 'tc'), 1);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  return (buf, w, h) => {
+    if (pv.width !== w || pv.height !== h) { pv.width = w; pv.height = h; gl.viewport(0, 0, w, h); }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, ty);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, w, h, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, new Uint8Array(buf, 12, w * h));
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tc);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, w / 2, h / 2, 0, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, new Uint8Array(buf, 12 + w * h, w * h / 2));
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+})();
+  if (glv) return glv;
+  // tartalék, ha nincs WebGL: NV12 → RGBA a processzoron
+  let pctx = null, pvImg = null;
+  return (buf, w, h) => {
+  if (!pctx) pctx = pv.getContext('2d');
+  if (pv.width !== w || pv.height !== h) { pv.width = w; pv.height = h; pvImg = null; }
+  if (!pvImg) pvImg = pctx.createImageData(w, h);
+  const Y = new Uint8Array(buf, 12, w * h), C = new Uint8Array(buf, 12 + w * h, w * h / 2), o = pvImg.data;
+  for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
+    const y = Math.max(0, Y[r * w + c] - 16) * 298, ci = (r >> 1) * w + (c & ~1), d = C[ci] - 128, e = C[ci + 1] - 128, i = (r * w + c) * 4;
+    o[i] = (y + 409 * e + 128) >> 8; o[i + 1] = (y - 100 * d - 208 * e + 128) >> 8; o[i + 2] = (y + 516 * d + 128) >> 8; o[i + 3] = 255;
+  }
+  pctx.putImageData(pvImg, 0, 0);
+  };
+}
+window.nv12Renderer = nv12Renderer;
+const pv = $('#pv'), drawPv = nv12Renderer(pv);
 function setLive(on) { cam.live = on; $('#pvFrame').classList.toggle('live', on); }
 async function previewLoop() {
   if (cam.state !== 'idle' && !document.hidden && !$('#view-home').classList.contains('hidden')) {
@@ -242,16 +286,13 @@ async function previewLoop() {
         const dv = new DataView(buf);
         cam.previewSeq = Number(dv.getBigUint64(0, true));
         const w = dv.getUint16(8, true), h = dv.getUint16(10, true);
-        if (pv.width !== w || pv.height !== h) { pv.width = w; pv.height = h; pvImg = null; }
-        if (!pvImg) pvImg = pctx.createImageData(w, h);
-        pvImg.data.set(new Uint8Array(buf, 12, w * h * 4));
-        pctx.putImageData(pvImg, 0, 0);
+        if (buf.byteLength >= 12 + w * h * 3 / 2) drawPv(buf, w, h);
         if (!cam.live) setLive(true);
         cam.lastPv = performance.now();
       } else if (cam.live && performance.now() - (cam.lastPv || 0) > 2500) setLive(false);
     } catch {}
   }
-  setTimeout(() => requestAnimationFrame(previewLoop), 40);
+  requestAnimationFrame(previewLoop);
 }
 
 /* ----- statisztika ----- */
@@ -265,6 +306,10 @@ async function pollStats() {
   if (s.kbps) chips.push([(s.kbps / 1000).toFixed(1) + ' Mbit/s', '']);
   if (s.rtt != null) chips.push([`${s.rtt} ms`, cls(s.rtt, 40, 120)]);
   if (s.route && s.route !== '—') chips.push([s.route, s.route.startsWith('TURN') ? 'mid' : 'good']);
+  const enc = cam.enc;
+  if (enc && enc.codec) chips.push([enc.codec + (enc.hw === true ? ' · hardveres' : enc.hw === false ? ' · szoftveres' : ''), enc.hw === false ? 'mid' : 'good']);
+  if (enc && enc.limit === 'cpu') chips.push(['Telefon túlterhelt: próbáld 30 fps-sel', 'bad']);
+  else if (enc && enc.limit === 'bandwidth') chips.push(['Gyenge Wi-Fi: a minőség ideiglenesen csökkent', 'mid']);
   box.innerHTML = '';
   chips.forEach(([t, c]) => { const sp = document.createElement('span'); sp.textContent = t; if (c) sp.className = c; box.appendChild(sp); });
   box.classList.toggle('hidden', cam.state !== 'live');
@@ -273,6 +318,7 @@ async function pollStats() {
     ['Képkocka', `${s.fps} / mp`, s.fps >= 24 ? 'good' : s.fps >= 15 ? 'mid' : 'bad'],
     ['Késleltetés (hálózat)', s.rtt != null ? `${s.rtt} ms` : '—', cls(s.rtt, 40, 120)],
     ['Dekódolás', `${(+s.decodeMs).toFixed(1)} ms`, cls(s.decodeMs, 12, 25)],
+    ['Kódoló (telefon)', enc && enc.codec ? (enc.hw === true ? 'Hardveres ' : enc.hw === false ? 'Szoftveres ' : '') + enc.codec : '—', enc && enc.hw === false ? 'mid' : enc && enc.codec ? 'good' : ''],
   ];
   $('#phStats').innerHTML = st.map(([k, v, c]) => `<div class="ph-stat ${c}"><small>${k}</small><b>${v}</b></div>`).join('');
 }

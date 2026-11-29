@@ -75,11 +75,11 @@ impl Engine {
         let out = Arc::new(VideoOut {
             layout: Mutex::new(layout(&Opts { mode: Mode::Fill, rotate: 0, mirror: false, out_height: 1080, mic: false })),
             writer,
-            preview: Mutex::new(Preview { seq: 0, data: vec![] }),
+            preview: Mutex::new(Preview { seq: 0, w: 0, h: 0, data: vec![] }),
             stats: Stats::default(),
             pro: Mutex::new(fx::ProCfg::default()),
             mask: Mutex::new(fx::Mask::new()),
-            seg: Mutex::new(Preview { seq: 0, data: vec![] }),
+            seg: Mutex::new(Preview { seq: 0, w: 0, h: 0, data: vec![] }),
         });
         let eng = Arc::new(Engine {
             rt,
@@ -186,8 +186,8 @@ impl Engine {
         }
         let mut v = Vec::with_capacity(12 + p.data.len());
         v.extend_from_slice(&p.seq.to_le_bytes());
-        v.extend_from_slice(&(decode::PREVIEW_W as u16).to_le_bytes());
-        v.extend_from_slice(&(decode::PREVIEW_H as u16).to_le_bytes());
+        v.extend_from_slice(&(p.w as u16).to_le_bytes());
+        v.extend_from_slice(&(p.h as u16).to_le_bytes());
         v.extend_from_slice(&p.data);
         v
     }
@@ -243,6 +243,7 @@ impl Engine {
             "inH": s.in_h.load(Ordering::Relaxed),
             "outW": l.out_w, "outH": l.out_h,
             "decodeMs": s.dec_us.load(Ordering::Relaxed) as f64 / 1000.0,
+            "presentMs": s.comp_us.load(Ordering::Relaxed) as f64 / 1000.0,
             "fxMs": s.fx_us.load(Ordering::Relaxed) as f64 / 1000.0,
             "dropped": s.dropped.load(Ordering::Relaxed),
             "keyframes": s.keyframes.load(Ordering::Relaxed),

@@ -123,7 +123,7 @@ const PRO = (() => {
   }
 
   /* ---------- előnézet a Pro nézetben ---------- */
-  let pvSeq = 0, pvImg = null;
+  let pvSeq = 0, pvDraw = null;
   async function pvLoop() {
     const view = q('#view-pro');
     if (built && view.classList.contains('active') && cam.state !== 'idle' && !document.hidden) {
@@ -133,16 +133,13 @@ const PRO = (() => {
           const dv = new DataView(buf);
           pvSeq = Number(dv.getBigUint64(0, true));
           const w = dv.getUint16(8, true), h = dv.getUint16(10, true);
-          const c = q('#proPv'), ctx = c.getContext('2d');
-          if (c.width !== w || c.height !== h) { c.width = w; c.height = h; pvImg = null; }
-          if (!pvImg) pvImg = ctx.createImageData(w, h);
-          pvImg.data.set(new Uint8Array(buf, 12, w * h * 4));
-          ctx.putImageData(pvImg, 0, 0);
+          if (!pvDraw) pvDraw = window.nv12Renderer(q('#proPv'));
+          if (buf.byteLength >= 12 + w * h * 3 / 2) pvDraw(buf, w, h);
           q('#proPvFrame').classList.add('live');
         }
       } catch {}
     } else if (built && cam.state === 'idle') q('#proPvFrame').classList.remove('live');
-    setTimeout(() => requestAnimationFrame(pvLoop), 40);
+    requestAnimationFrame(pvLoop);
   }
 
   /* ---------- felület ---------- */

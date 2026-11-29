@@ -68,8 +68,10 @@ async fn main() {
     if p.len() > 12 {
         let w = u16::from_le_bytes([p[8], p[9]]) as usize;
         let h = u16::from_le_bytes([p[10], p[11]]) as usize;
+        let mut rgba = Vec::new();
+        gc_engine::compose::preview_rgba(&p[12..], w, h, w, h, &mut rgba);
         let mut f = format!("P6 {w} {h} 255\n").into_bytes();
-        for px in p[12..].chunks(4) { f.extend_from_slice(&px[..3]); }
+        for px in rgba.chunks(4) { f.extend_from_slice(&px[..3]); }
         std::fs::write(&out, f).unwrap();
         println!("saved {out} {w}x{h}");
     }

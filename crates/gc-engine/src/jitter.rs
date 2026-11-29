@@ -32,7 +32,11 @@ pub struct Jitter {
 
 impl Jitter {
     pub fn new() -> Self {
-        Jitter { pkts: BTreeMap::new(), next: None, last_ext: None, wait: Duration::from_millis(60), lost: 0, broken_pending: false }
+        Jitter { pkts: BTreeMap::new(), next: None, last_ext: None, wait: Duration::from_millis(120), lost: 0, broken_pending: false }
+    }
+
+    pub fn set_wait(&mut self, d: Duration) {
+        self.wait = d;
     }
 
     fn unwrap(&mut self, s: u16) -> u64 {
