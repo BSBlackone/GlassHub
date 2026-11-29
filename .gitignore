@@ -1,2 +1,7 @@
-src-tauri/target/
+target/
+crates/gc-vcam/target/
 src-tauri/gen/
+src-tauri/target/
+GlassHub.exe
+*.log
+node_modules/

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>GlassHub</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="hub.css">
+<link rel="stylesheet" href="../../embed.css">
+<script src="../../embed.js" data-mod="home" data-pre="h_"></script>
+</head>
+<body>
+<!-- háttér effektek -->
+<div class="aurora" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+</div>
+<canvas id="particles" aria-hidden="true"></canvas>
+<div class="noise" aria-hidden="true"></div>
+
+<!-- címsor -->
+<header class="titlebar" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
+    <div class="logo hub-logo"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect class="logo-pulse" x="13" y="13" width="7" height="7" rx="2"/></svg></div>
+    <span data-tauri-drag-region>Glass<b>Hub</b></span>
+  </div>
+  <div class="server-pill" id="updPill" title="Frissítések állapota"><i></i><span>Frissítések keresése…</span></div>
+  <div class="win-ctrl">
+    <button data-win="min" title="Kis méret"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+    <button data-win="max" title="Teljes méret"><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1.5"/></svg></button>
+    <button data-win="close" class="close" title="Bezárás"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+  </div>
+</header>
+
+<div class="shell">
+  <nav class="sidebar glass">
+    <button class="nav-btn active" data-view="apps" title="Alkalmazások"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg><span>Alkalmazások</span></button>
+    <button class="nav-btn" data-view="devices" title="Eszközök"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="13" height="10" rx="2"/><path d="M6 18h7"/><rect x="17" y="8" width="5" height="11" rx="1.5"/></svg><span>Eszközök</span></button>
+    <button class="nav-btn" data-view="settings" title="Beállítások"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Beállítások</span></button>
+    <div class="nav-indicator"></div>
+  </nav>
+
+  <main class="views">
+    <!-- ÁTTEKINTÉS -->
+    <section class="view active" id="view-apps">
+      <div class="hero hub-hero">
+        <div>
+          <h1 class="reveal">Minden Glass app <span class="grad-text">egy helyen</span>.</h1>
+          <p class="reveal" style="--d:.08s">Képernyőmegosztás, telefonos webkamera, egy billentyűzet több gépre és gyors letöltés – egy programban.</p>
+        </div>
+      </div>
+
+      <div class="stat-row reveal" style="--d:.14s">
+        <div class="hstat"><small>Saját GlassShare azonosító</small><b id="stShareId">—</b></div>
+        <div class="hstat"><small>Kapcsolatok</small><b id="stOnline">0/3</b></div>
+        <div class="hstat"><small>Eszközök</small><b id="stDevices">0</b></div>
+        <div class="hstat"><small>Verzió</small><b id="stVersion">—</b></div>
+      </div>
+
+      <div class="app-grid" id="appGrid"></div>
+    </section>
+
+    <!-- ESZKÖZÖK (közös címjegyzék) -->
+    <section class="view" id="view-devices">
+      <div class="hero hub-hero">
+        <div>
+          <h1 class="reveal">Eszközeid</h1>
+          <p class="reveal" style="--d:.06s">Közös címjegyzék: minden Glass app ugyanezt a listát látja.</p>
+        </div>
+        <div class="hero-actions reveal" style="--d:.1s">
+          <button class="btn primary" id="addDevice"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Új eszköz</button>
+        </div>
+      </div>
+      <div class="dev-search reveal" style="--d:.12s">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="devSearch" placeholder="Keresés név, azonosító vagy cím alapján" spellcheck="false">
+      </div>
+      <div class="dev-grid" id="devGrid"></div>
+    </section>
+
+    <!-- BEÁLLÍTÁSOK -->
+    <section class="view" id="view-settings">
+      <div class="hero small"><h1 class="reveal">Beállítások</h1><p class="reveal" style="--d:.06s">Frissítések, indítás és megjelenés.</p></div>
+      <div class="settings-grid">
+        <article class="card glass reveal" style="--d:.1s">
+          <h3>Frissítések</h3>
+          <label class="switch"><input type="checkbox" id="setAutoCheck" checked><span class="track"><span class="knob"></span></span><span class="sw-label">Frissítés keresése induláskor és 3 óránként</span></label>
+          <div class="field" style="margin-top:12px"><label for="setToken">GitHub token (nem kötelező, privát tárolókhoz)</label>
+            <input id="setToken" type="password" spellcheck="false" placeholder="ghp_…"></div>
+          <p class="hint">Token nélkül óránként 60 lekérdezést enged a GitHub, ez bőven elég.</p>
+                    <div class="field"><label for="setHubRepo">Frissítési tároló (GitHub)</label>
+            <input id="setHubRepo" spellcheck="false" placeholder="BSBlackone/GlassHub"></div>
+          <button class="btn ghost" id="checkHub">Frissítés keresése</button>
+          <p class="hint" id="hubStatus"></p>
+        </article>
+        <article class="card glass reveal" style="--d:.16s">
+          <h3>Indítás</h3>
+          <label class="switch"><input type="checkbox" id="setAutostart"><span class="track"><span class="knob"></span></span><span class="sw-label">Indítás bejelentkezéskor (a tálcán)</span></label>
+          <label class="switch"><input type="checkbox" id="setTray" checked><span class="track"><span class="knob"></span></span><span class="sw-label">Bezáráskor a tálcára (a GlassKey és a letöltések tovább futnak)</span></label>
+          <h3>Mappák</h3>
+          <div class="field"><label>GlassHub adatok és napló</label>
+            <div class="path-row"><code id="appsDir">—</code><button class="icon-btn" id="openAppsDir" title="Megnyitás"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></button></div></div>
+          <div class="field"><label>Közös adatok (címjegyzék, app lista)</label>
+            <div class="path-row"><code id="sharedDir">—</code><button class="icon-btn" id="openSharedDir" title="Megnyitás"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></button></div></div>
+        </article>
+        <article class="card glass reveal" style="--d:.22s">
+          <h3>Megjelenés</h3>
+          <label class="switch"><input type="checkbox" id="setFx" checked><span class="track"><span class="knob"></span></span><span class="sw-label">Háttér animációk és részecskék (minden részben)</span></label>
+          <label class="switch"><input type="checkbox" id="setTilt" checked><span class="track"><span class="knob"></span></span><span class="sw-label">3D döntés kártyákon</span></label>
+          <p class="hint">Gyorsváltás a részek között: Ctrl+1 … Ctrl+5.</p>
+          <div class="about" id="about"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Eszköz szerkesztése -->
+<div class="modal hidden" id="devModal">
+  <div class="modal-card glass">
+    <div class="modal-head"><h3 id="dmTitle">Új eszköz</h3><button class="icon-btn" data-close title="Bezárás"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="field"><label for="dmName">Név</label><input id="dmName" spellcheck="false" maxlength="40" placeholder="Nappali PC"></div>
+    <div class="field"><label for="dmGsId">GlassShare azonosító</label><input id="dmGsId" inputmode="numeric" spellcheck="false" maxlength="11" placeholder="123 456 789"></div>
+    <div class="field two"><div><label for="dmHost">IP-cím / gépnév</label><input id="dmHost" spellcheck="false" placeholder="192.168.1.20"></div>
+      <div><label for="dmMac">MAC-cím (ébresztéshez)</label><input id="dmMac" spellcheck="false" placeholder="1A:2B:3C:4D:5E:6F"></div></div>
+    <div class="field"><label>Típus</label>
+      <div class="segmented four" id="dmKind"><button data-v="pc">PC</button><button data-v="laptop">Laptop</button><button data-v="phone">Telefon</button><button data-v="other">Egyéb</button><span class="seg-pill"></span></div></div>
+    <div class="field"><label for="dmNote">Megjegyzés</label><input id="dmNote" spellcheck="false" maxlength="120"></div>
+    <div class="modal-actions three">
+      <button class="btn ghost danger-text" id="dmDelete">Törlés</button>
+      <button class="btn ghost" data-close>Mégse</button>
+      <button class="btn primary" id="dmSave">Mentés</button>
+    </div>
+  </div>
+</div>
+
+<!-- megerősítés -->
+<div class="modal hidden" id="confirmModal">
+  <div class="modal-card glass confirm">
+    <h3 id="cfTitle">Biztos?</h3>
+    <p id="cfText"></p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="cfNo">Mégse</button>
+      <button class="btn primary" id="cfYes">Igen</button>
+    </div>
+  </div>
+</div>
+
+<div class="update-banner glass hidden" id="updBanner">
+  <div class="ub-icon"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></div>
+  <div class="ub-text"><b id="ubTitle">Új GlassHub verzió érhető el</b><small id="ubSub"></small></div>
+  <button class="btn ghost" id="ubLater">Később</button>
+  <button class="btn primary" id="ubInstall"><span class="btn-label">Frissítés</span></button>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="fx.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

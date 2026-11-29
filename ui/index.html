@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>GlassHub</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="shell.css">
+</head>
+<body class="shell-body">
+<div class="aurora" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+</div>
+
+<!-- a részek: mind fut a háttérben, egyszerre egy látszik -->
+<div class="frames" id="frames"></div>
+
+<!-- közös címsor a részek fölött -->
+<header class="titlebar hub-bar" id="hubBar" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
+    <div class="logo hub-logo"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect class="logo-pulse" x="13" y="13" width="7" height="7" rx="2"/></svg></div>
+    <span data-tauri-drag-region>Glass<b>Hub</b></span>
+  </div>
+  <nav class="mod-tabs" id="modTabs">
+    <span class="tab-glow" id="tabGlow"></span>
+  </nav>
+  <div class="bar-fill" data-tauri-drag-region></div>
+  <div class="server-pill hidden" id="modPill"><i></i><span></span></div>
+  <div class="win-ctrl">
+    <button data-win="min" title="Kis méret"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+    <button data-win="max" title="Teljes méret"><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1.5"/></svg></button>
+    <button data-win="close" class="close" title="Bezárás (a tálcán fut tovább)"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+  </div>
+</header>
+
+<script src="shell.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+/* GlassHub: a beágyazott részek saját címsora helyett a GlassHub közös címsora látszik */
+.embedded .titlebar { visibility: hidden; }
+/* a részek saját frissítője helyett a GlassHub frissít mindent */
+.embedded #updBanner,
+.embedded #setRepo, .embedded .field:has(#setRepo), .embedded h3:has(+ .field #setRepo),
+.embedded #checkUpd, .embedded #updStatus { display: none !important; }

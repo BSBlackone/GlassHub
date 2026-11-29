@@ -1,0 +1,103 @@
+// GlassHub keret: fülek, a részek betöltése, üzenetek a részekkel, ablakkezelés
+'use strict';
+const $ = s => document.querySelector(s);
+const TAURI = window.__TAURI__;
+const win = () => TAURI.window.getCurrentWindow();
+
+const MODS = [
+  { id: 'home', name: 'Kezdőlap', src: 'm/home/index.html', icon: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>' },
+  { id: 'share', name: 'Share', src: 'm/share/index.html', icon: '<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/><path d="M8 21h8M12 17v4"/>' },
+  { id: 'cam', name: 'Cam', src: 'm/cam/index.html', icon: '<rect x="7" y="2" width="10" height="20" rx="2.5"/><circle cx="12" cy="9" r="2.6"/>' },
+  { id: 'key', name: 'Key', src: 'm/key/index.html', icon: '<rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>' },
+  { id: 'download', name: 'Download', src: 'm/download/index.html', icon: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>' },
+];
+const FULL = { home: 'Kezdőlap', share: 'GlassShare', cam: 'GlassCam', key: 'GlassKey', download: 'GlassDownload' };
+const frames = {}, tabs = {}, pills = {};
+let active = null;
+
+function safe(fn) { try { return fn(); } catch { return null; } }
+function send(id, msg) { const f = frames[id]; if (f && f.contentWindow) f.contentWindow.postMessage(Object.assign({ gh: 1 }, msg), '*'); }
+
+/* ---------- fülek és keretek ---------- */
+for (const m of MODS) {
+  const t = document.createElement('button');
+  t.className = 'mod-tab'; t.dataset.id = m.id; t.title = FULL[m.id];
+  t.innerHTML = `<svg viewBox="0 0 24 24">${m.icon}</svg><span>${m.name}</span>`;
+  t.onclick = () => show(m.id);
+  $('#modTabs').appendChild(t); tabs[m.id] = t;
+}
+function load(id) {
+  if (frames[id]) return frames[id];
+  const m = MODS.find(x => x.id === id);
+  const f = document.createElement('iframe');
+  f.src = m.src; f.dataset.id = id; f.title = FULL[id];
+  f.allow = 'display-capture *; camera *; microphone *; clipboard-read *; clipboard-write *; autoplay *; fullscreen *';
+  const ld = document.createElement('div'); ld.className = 'frame-loader'; ld.innerHTML = '<i></i>';
+  f.addEventListener('load', () => { ld.classList.add('gone'); setTimeout(() => ld.remove(), 500); send(id, { type: 'active', on: id === active }); });
+  $('#frames').append(f, ld);
+  frames[id] = f;
+  return f;
+}
+function moveGlow() {
+  const t = tabs[active]; if (!t) return;
+  const g = $('#tabGlow');
+  g.style.width = t.offsetWidth + 'px';
+  g.style.transform = `translateX(${t.offsetLeft}px)`;
+}
+function show(id) {
+  if (!FULL[id]) id = 'home';
+  const prev = active; active = id;
+  load(id);
+  for (const k in frames) frames[k].classList.toggle('active', k === id);
+  for (const k in tabs) tabs[k].classList.toggle('active', k === id);
+  moveGlow();
+  if (prev && prev !== id) send(prev, { type: 'active', on: false });
+  send(id, { type: 'active', on: true });
+  renderPill();
+  safe(() => localStorage.setItem('hub.tab', id));
+  setTimeout(() => safe(() => frames[id].contentWindow.focus()), 50);
+}
+addEventListener('resize', moveGlow);
+
+/* ---------- a részek üzenetei ---------- */
+function renderPill() {
+  const p = pills[active], el = $('#modPill');
+  if (!p || active === 'home') { el.classList.add('hidden'); return; }
+  el.className = p.cls;
+  el.querySelector('span').textContent = p.text;
+  el.title = p.title;
+}
+addEventListener('message', e => {
+  const d = e.data || {};
+  if (!d.gh) return;
+  const id = Object.keys(frames).find(k => frames[k].contentWindow === e.source);
+  if (d.type === 'open' && FULL[d.to]) { show(d.to); if (d.connect) send('share', { type: 'connect', id: d.connect }); return; }
+  if (d.type === 'fx') { for (const k in frames) send(k, { type: 'fx', on: d.on }); return; }
+  if (!id) return;
+  if (d.type === 'pill' && id !== 'home') {
+    pills[id] = d; renderPill();
+    // állapotpötty a fülön (zöld: rendben, piros: hiba)
+    const ok = /\bok\b/.test(d.cls), bad = /\bbad\b/.test(d.cls);
+    let dot = tabs[id].querySelector('.dot');
+    if (ok || bad) { if (!dot) { dot = document.createElement('i'); dot.className = 'dot'; tabs[id].appendChild(dot); } dot.classList.toggle('ok', ok); }
+    else if (dot) dot.remove();
+    send('home', { type: 'status', mod: id, text: d.text, ok, bad });
+  }
+  if (d.type === 'alert' && id !== active) { show(id); safe(() => win().unminimize()); safe(() => win().show()); safe(() => win().setFocus()); }
+  if (d.type === 'fullscreen') document.body.classList.toggle('fs', !!d.on);
+});
+
+/* ---------- ablak ---------- */
+document.querySelectorAll('[data-win]').forEach(b => b.onclick = () => {
+  if (!TAURI) return;
+  const w = win();
+  ({ min: () => w.minimize(), max: () => w.toggleMaximize(), close: () => w.close() })[b.dataset.win]();
+});
+document.addEventListener('visibilitychange', () => { if (active) send(active, { type: 'active', on: !document.hidden }); });
+// Ctrl+1..5: gyors váltás
+addEventListener('keydown', e => { if (e.ctrlKey && !e.shiftKey && /^[1-5]$/.test(e.key)) { show(MODS[+e.key - 1].id); e.preventDefault(); } });
+
+/* ---------- indulás: az utolsó fül azonnal, a többi rész kicsit később (a háttérben is futniuk kell) ---------- */
+const first = safe(() => localStorage.getItem('hub.tab')) || 'home';
+show(first);
+setTimeout(() => { for (const m of MODS) load(m.id); }, 900);

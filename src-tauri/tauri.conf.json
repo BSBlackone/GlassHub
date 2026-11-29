@@ -1,10 +1,10 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "GlassHub",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "identifier": "app.glasshub",
   "build": {
-    "frontendDist": "../src"
+    "frontendDist": "../ui"
   },
   "app": {
     "withGlobalTauri": true,
@@ -12,15 +12,18 @@
       {
         "label": "main",
         "title": "GlassHub",
-        "width": 1120,
-        "height": 740,
-        "minWidth": 860,
-        "minHeight": 580,
+        "width": 1240,
+        "height": 800,
+        "minWidth": 960,
+        "minHeight": 640,
         "center": true,
+        "visible": false,
         "decorations": false,
         "backgroundColor": "#07071a",
         "useHttpsScheme": true,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --ignore-gpu-blocklist --enable-gpu-rasterization",
+        "backgroundThrottling": "disabled",
+        "dragDropEnabled": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --ignore-gpu-blocklist --enable-gpu-rasterization --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --force-fieldtrials=WebRTC-ZeroPlayoutDelay/min_pacing:0ms,max_decode_queue_size:1/WebRTC-ForcePlayoutDelay/min_ms:0,max_ms:0/",
         "zoomHotkeysEnabled": false
       }
     ],
@@ -30,10 +33,15 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
+    "targets": ["nsis", "app", "dmg"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.png", "icons/icon.icns", "icons/icon.ico"],
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" }
-    }
+    },
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0"
+    },
+    "category": "Utility"
   }
 }

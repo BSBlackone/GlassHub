@@ -1,0 +1,53 @@
+# GlassHub fordítása Windowsra és macOS-re. Csak letölthető build-et készít (Actions → a futás → Artifacts),
+# kiadást (Release) nem hoz létre: azt kézzel kell feltölteni.
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
+      - name: GlassCam virtuális kamera (64 és 32 bit)
+        shell: bash
+        run: |
+          cd crates/gc-vcam
+          cargo build --release --target x86_64-pc-windows-msvc
+          cargo build --release --target i686-pc-windows-msvc
+      - name: GlassHub
+        shell: bash
+        env:
+          GLASSCAM_VCAM64: ${{ github.workspace }}/crates/gc-vcam/target/x86_64-pc-windows-msvc/release/glasscam_vcam.dll
+          GLASSCAM_VCAM32: ${{ github.workspace }}/crates/gc-vcam/target/i686-pc-windows-msvc/release/glasscam_vcam.dll
+        run: |
+          cargo build --release -p glasshub
+          cp target/release/glasshub.exe GlassHub.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlassHub-windows
+          path: GlassHub.exe
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: GlassHub.app és .dmg (Apple Silicon + Intel)
+        run: cd src-tauri && cargo tauri build --target universal-apple-darwin --bundles app,dmg
+      - name: Csomagolás
+        run: |
+          mkdir out
+          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg out/GlassHub-mac.dmg
+          ditto -c -k --keepParent target/universal-apple-darwin/release/bundle/macos/GlassHub.app out/GlassHub-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlassHub-macos
+          path: out/*

@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>GlassCam</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../../embed.css">
+<script src="../../embed.js" data-mod="cam" data-pre="c_"></script>
+<link rel="stylesheet" href="cam.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+</div>
+<canvas id="particles" aria-hidden="true"></canvas>
+<div class="noise" aria-hidden="true"></div>
+
+<header class="titlebar" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M15 10l4.6-2.3a1 1 0 0 1 1.4.9v6.8a1 1 0 0 1-1.4.9L15 14"/><rect x="3" y="6" width="12" height="12" rx="2.5"/></svg></div>
+    <span data-tauri-drag-region>Glass<b>Cam</b></span>
+  </div>
+  <div class="server-pill" id="serverPill" title="Jelzőszerver állapota"><i></i><span>Kapcsolódás…</span></div>
+  <div class="win-ctrl">
+    <button data-win="min" title="Kis méret"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+    <button data-win="max" title="Teljes méret"><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1.5"/></svg></button>
+    <button data-win="close" class="close" title="Bezárás"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+  </div>
+</header>
+
+<div class="shell">
+  <nav class="sidebar glass">
+    <button class="nav-btn active" data-view="home" title="Kamera"><svg viewBox="0 0 24 24"><path d="M15 10l4.6-2.3a1 1 0 0 1 1.4.9v6.8a1 1 0 0 1-1.4.9L15 14"/><rect x="3" y="6" width="12" height="12" rx="2.5"/></svg><span>Kamera</span></button>
+    <button class="nav-btn" data-view="pro" title="GlassCam Pro"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9Z"/></svg><span>GlassCam Pro</span></button>
+    <button class="nav-btn" data-view="settings" title="Beállítások"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Beállítások</span></button>
+    <div class="nav-indicator"></div>
+  </nav>
+
+  <main class="views">
+    <!-- KAMERA -->
+    <section class="view active" id="view-home">
+      <div class="hero">
+        <h1 class="reveal">A telefonod <span class="grad-text">webkamera</span> lesz.</h1>
+        <p class="reveal" style="--d:.08s">Olvasd be a QR-kódot a telefonoddal. Discordban, Teamsben, OBS-ben és Zoomban „GlassCam” kameraként jelenik meg.</p>
+      </div>
+
+      <div class="cam-grid">
+        <!-- telefon -->
+        <article class="card glass tilt reveal" style="--d:.14s">
+          <div class="card-head">
+            <div class="chip"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg>Telefon</div>
+            <div class="live-badge hidden" id="liveBadge"><i></i>ÉLŐ</div>
+          </div>
+          <div id="pairBox">
+            <div class="qr-wrap" id="qrWrap" title="Olvasd be a telefon kamerájával">
+              <div class="qr-frame"><svg id="qrSvg" viewBox="0 0 10 10" shape-rendering="crispEdges"></svg><div class="qr-scan"></div></div>
+              <i class="qc tl"></i><i class="qc tr"></i><i class="qc bl"></i><i class="qc br"></i>
+            </div>
+            <p class="hint center">Nyisd meg a telefon kameráját, és olvasd be a kódot. App telepítése nem kell, a böngészőben fut.</p>
+            <label class="label" style="margin-top:16px">Vagy írd be a telefonon</label>
+            <div class="manual"><span id="camHost">—</span><span class="digits small" id="myIdDigits">— — —</span></div>
+          </div>
+          <div id="phoneBox" class="hidden">
+            <div class="phone-row">
+              <div class="phone-ic"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg></div>
+              <div class="phone-meta"><b id="phName">Telefon</b><small id="phSub">—</small></div>
+              <div class="batt hidden" id="batt"><i id="battFill"></i><span id="battTxt"></span></div>
+            </div>
+            <div class="ph-stats" id="phStats"></div>
+            <button class="btn ghost" id="disconnect"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>Leválasztás</button>
+          </div>
+        </article>
+
+        <!-- élő kép -->
+        <article class="card glass reveal preview-card" style="--d:.2s">
+          <div class="card-head">
+            <div class="chip"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/></svg>Így látják a programok</div>
+            <div class="head-r"><span class="pro-badge hidden" id="proBadge" title="GlassCam Pro effektek aktívak"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9Z"/></svg>Pro</span><div class="use-badge" id="useBadge"><i></i><span>Egyik program sem használja</span></div></div>
+          </div>
+          <div class="pv-frame" id="pvFrame">
+            <canvas id="pv" width="640" height="360"></canvas>
+            <div class="pv-empty" id="pvEmpty">
+              <div class="radar"><span></span><span></span><span></span><div class="radar-core"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18h2"/></svg></div></div>
+              <b id="pvEmptyT">Várakozás a telefonra</b><small id="pvEmptyS">A programokban addig a GlassCam várakozó képe látszik.</small>
+            </div>
+            <div class="pv-stats hidden" id="pvStats"></div>
+          </div>
+          <div class="ctl-row">
+            <div class="segmented two" id="modeSeg"><button data-v="fill">Kitöltés</button><button data-v="fit">Teljes kép</button><span class="seg-pill"></span></div>
+            <div class="ctl-btns">
+              <button class="vb-btn" id="cMirror" title="Tükrözés"><svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M8 7 3 12l5 5V7ZM16 7l5 5-5 5V7Z"/></svg></button>
+              <button class="vb-btn" id="cRotate" title="Forgatás 90°-kal"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+              <span class="ctl-sep"></span>
+              <button class="vb-btn" id="cFlip" title="Telefon kameraváltás (elő/hátsó)" disabled><svg viewBox="0 0 24 24"><path d="M20 7h-3l-2-3H9L7 7H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1Z"/><path d="M9 13.5a3 3 0 0 1 5.2-2M15 12.5a3 3 0 0 1-5.2 2"/></svg></button>
+              <button class="vb-btn" id="cTorch" title="Vaku" disabled><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></button>
+              <button class="vb-btn mic" id="cMic" title="Telefon mikrofonja → virtuális mikrofon (VB-CABLE)" disabled><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/><path class="slash" d="M4 4l16 16"/></svg></button>
+              <button class="vb-btn" id="cPause" title="Szünet" disabled><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button>
+            </div>
+          </div>
+          <div class="ctl-row q-row">
+            <div class="segmented three" id="resSeg"><button data-v="720">720p</button><button data-v="1080">1080p</button><button data-v="1440">1440p</button><span class="seg-pill"></span></div>
+            <div class="segmented two" id="fpsSeg"><button data-v="30">30 fps</button><button data-v="60">60 fps</button><span class="seg-pill"></span></div>
+            <div class="segmented three" id="brSeg"><button data-v="3">Takarékos</button><button data-v="8">Jó</button><button data-v="16">Legjobb</button><span class="seg-pill"></span></div>
+            <div class="zoom-ctl hidden" id="zoomCtl"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg><input type="range" id="zoom" min="1" max="5" step="0.1" value="1"><output id="zoomOut">1.0×</output></div>
+          </div>
+        </article>
+      </div>
+
+      <div class="features reveal" style="--d:.3s">
+        <div class="feat status" id="vcamFeat"><svg viewBox="0 0 24 24"><path d="M15 10l4.6-2.3a1 1 0 0 1 1.4.9v6.8a1 1 0 0 1-1.4.9L15 14"/><rect x="3" y="6" width="12" height="12" rx="2.5"/></svg><div><b id="vcamT">Virtuális kamera…</b><span id="vcamS">ellenőrzés</span></div></div>
+        <div class="feat status" id="micFeat"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><div><b id="micT">Virtuális mikrofon</b><span id="micS">ellenőrzés</span></div></div>
+        <div class="feat"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg><div><b>Alacsony késleltetés</b><span>Közvetlen P2P, nulla puffer</span></div></div>
+        <div class="feat"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><div><b>Wi-Fi vagy internet</b><span>Bárhonnan, titkosítva</span></div></div>
+      </div>
+    </section>
+
+    <!-- PRO -->
+    <section class="view" id="view-pro">
+      <div class="hero small"><h1 class="reveal">GlassCam <span class="grad-text">Pro</span></h1><p class="reveal" style="--d:.06s">Háttér elmosás és képszűrők – valós időben, a gépeden számolva.</p></div>
+      <div id="proRoot"></div>
+    </section>
+
+    <!-- BEÁLLÍTÁSOK -->
+    <section class="view" id="view-settings">
+      <div class="hero small"><h1 class="reveal">Beállítások</h1><p class="reveal" style="--d:.06s">Kép, virtuális kamera, hálózat és megjelenés.</p></div>
+      <div class="settings-grid">
+        <article class="card glass reveal" style="--d:.1s">
+          <h3>Kép</h3>
+          <div class="field"><label for="setOut">A kamera kimeneti felbontása</label>
+            <select id="setOut"><option value="1080">1920×1080 (Full HD)</option><option value="720">1280×720 (kevesebb processzor)</option></select></div>
+          <p class="hint">A programok ezen belül bármilyen kisebb méretet kérhetnek (720p, 480p…). A telefon a „Minőség” beállítás szerint küld.</p>
+          <h3>Virtuális kamera</h3>
+          <div class="mic-host" id="vcamBox">
+            <div class="mic-host-row"><i class="dot"></i><span id="vcamText">Ellenőrzés…</span></div>
+            <p class="hint" id="vcamHint"></p>
+          </div>
+          <div class="btn-row">
+            <button class="btn ghost" id="vcamMachine">Telepítés minden programnak</button>
+            <button class="btn ghost" id="vcamRemove">Eltávolítás</button>
+          </div>
+        </article>
+        <article class="card glass reveal" style="--d:.16s">
+          <h3>Mikrofon</h3>
+          <div class="mic-host" id="micHost">
+            <div class="mic-host-row"><i class="dot"></i><span id="micHostText">Virtuális mikrofon ellenőrzése…</span></div>
+            <p class="hint" id="micHostHint"></p>
+            <button class="btn ghost hidden" id="micInstall">VB-CABLE letöltése</button>
+          </div>
+          <h3>Hálózat</h3>
+          <div class="field"><label for="setServer">Jelzőszerver címe</label>
+            <input id="setServer" spellcheck="false" placeholder="wss://sajat-szerver.hu"></div>
+          <div class="field"><label for="setName">A gép neve (a telefonon ez látszik)</label>
+            <input id="setName" spellcheck="false" maxlength="40"></div>
+          <button class="btn primary" id="saveNet">Mentés és újracsatlakozás</button>
+          <button class="btn ghost" id="newKey" style="margin-top:10px">Új QR-kód (a régi telefonok kapcsolódáskor rákérdeznek)</button>
+        </article>
+        <article class="card glass reveal" style="--d:.22s">
+          <h3>Megjelenés</h3>
+          <label class="switch"><input type="checkbox" id="setFx" checked><span class="track"><span class="knob"></span></span><span class="sw-label">Háttér animációk és részecskék</span></label>
+          <label class="switch"><input type="checkbox" id="setTilt" checked><span class="track"><span class="knob"></span></span><span class="sw-label">3D döntés kártyákon</span></label>
+          <label class="switch"><input type="checkbox" id="setAutoAccept" checked><span class="track"><span class="knob"></span></span><span class="sw-label">A QR-kódos telefon kérdés nélkül csatlakozhat</span></label>
+          <h3>Frissítések</h3>
+          <div class="field"><label for="setRepo">GitHub tároló (felhasználó/tároló)</label>
+            <input id="setRepo" spellcheck="false" placeholder="BSBlackone/GlassCam"></div>
+          <button class="btn ghost" id="checkUpd">Frissítés keresése</button>
+          <p class="hint" id="updStatus"></p>
+          <div class="about" id="about"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="modal hidden" id="incomingModal">
+  <div class="modal-card glass incoming">
+    <div class="ring-avatar"><span></span><span></span><div class="avatar" id="inAvatar">?</div></div>
+    <h3><span id="inName">Egy telefon</span> csatlakozna</h3>
+    <p>Ez a telefon nem a jelenlegi QR-kóddal érkezett. Ha elfogadod, a képe a „GlassCam” kamerán jelenik meg.</p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="rejectBtn">Elutasítás</button>
+      <button class="btn primary" id="acceptBtn">Elfogadás</button>
+    </div>
+  </div>
+</div>
+
+<div class="update-banner glass hidden" id="updBanner">
+  <div class="ub-icon"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></div>
+  <div class="ub-text"><b id="ubTitle">Új verzió érhető el</b><small id="ubSub"></small></div>
+  <button class="btn ghost" id="ubLater">Később</button>
+  <button class="btn primary" id="ubInstall"><span class="btn-label">Frissítés</span></button>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="fx.js"></script>
+<script src="app.js"></script>
+<script src="pro.js"></script>
+</body>
+</html>

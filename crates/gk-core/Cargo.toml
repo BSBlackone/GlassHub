@@ -1,0 +1,38 @@
+[package]
+name = "gk-core"
+version = "0.1.0"
+edition = "2021"
+description = "GlassKey mag: bemenet elfogás/visszajátszás, képernyőszél-váltás, titkosított LAN/internet kapcsolat, vágólap"
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+postcard = { version = "1", features = ["use-std"] }
+snow = "0.9"
+base64 = "0.22"
+log = "0.4"
+if-addrs = "0.13"
+tokio-tungstenite = { version = "0.24", features = ["native-tls"] }
+futures-util = "0.3"
+webrtc = "0.12"
+bytes = "1"
+rand = "0.8"
+png = "0.17"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Threading",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_System_Ole",
+  "Win32_UI_HiDpi",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+env_logger = "0.11"

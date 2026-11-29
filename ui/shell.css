@@ -1,0 +1,30 @@
+/* GlassHub keret: közös címsor fülekkel, alatta a részek (iframe) */
+.shell-body { background: var(--bg); }
+.frames { position: fixed; inset: 0; z-index: 5; }
+.frames iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; visibility: hidden; opacity: 0; transform: scale(.985); transition: opacity .38s var(--ease), transform .45s var(--ease), visibility 0s linear .45s; }
+.frames iframe.active { visibility: visible; opacity: 1; transform: none; transition: opacity .38s var(--ease), transform .45s var(--ease), visibility 0s; }
+/* a részek beúsznak betöltés közben */
+.frame-loader { position: absolute; inset: 46px 0 0; display: grid; place-items: center; z-index: 1; pointer-events: none; transition: opacity .4s var(--ease); }
+.frame-loader.gone { opacity: 0; }
+.frame-loader i { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,.15); border-top-color: var(--a2); animation: rot .8s linear infinite; }
+
+.hub-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 20; pointer-events: none; }
+.hub-bar > * { pointer-events: auto; }
+.hub-bar .bar-fill { flex: 1; align-self: stretch; }
+body.fs .hub-bar { display: none; }
+.hub-logo .logo-pulse { animation: tilepulse 2.6s var(--ease) infinite; transform-origin: 16.5px 16.5px; }
+@keyframes tilepulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.8); } }
+
+.mod-tabs { -webkit-app-region: no-drag; position: relative; display: flex; gap: 2px; padding: 4px; margin-left: 6px; border-radius: 14px; background: rgba(255,255,255,.055); border: 1px solid var(--stroke-soft); backdrop-filter: blur(16px) saturate(160%); }
+.mod-tab { position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 10px; font-size: 12.5px; font-weight: 600; color: var(--muted); white-space: nowrap; transition: color .3s, transform .3s var(--spring); }
+.mod-tab svg { width: 16px; height: 16px; }
+.mod-tab:hover { color: #fff; }
+.mod-tab:active { transform: scale(.96); }
+.mod-tab.active { color: #fff; }
+.mod-tab .dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--bad); box-shadow: 0 0 8px var(--bad); animation: pop .4s var(--spring); }
+.mod-tab .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.mod-tab.off { opacity: .45; }
+.tab-glow { position: absolute; z-index: 0; top: 4px; left: 0; height: 30px; width: 0; border-radius: 10px; background: linear-gradient(135deg, rgba(124,92,255,.6), rgba(34,211,238,.38)); box-shadow: 0 6px 22px -6px rgba(124,92,255,.8), inset 0 1px 0 rgba(255,255,255,.25); transition: transform .5s var(--spring), width .5s var(--spring); }
+#modPill { max-width: 240px; }
+#modPill span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1100px) { .mod-tab span { display: none; } .mod-tab { padding: 0 10px; } }

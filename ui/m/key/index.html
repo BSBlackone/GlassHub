@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>GlassKey</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="../../embed.css">
+<script src="../../embed.js" data-mod="key" data-pre="k_"></script>
+</head>
+<body>
+<!-- háttér effektek -->
+<div class="aurora" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+</div>
+<canvas id="particles" aria-hidden="true"></canvas>
+<div class="noise" aria-hidden="true"></div>
+
+<!-- címsor -->
+<header class="titlebar" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
+    <div class="logo"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path class="logo-wave" d="M6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01"/><path d="M8 14h8"/></svg></div>
+    <span data-tauri-drag-region>Glass<b>Key</b></span>
+  </div>
+  <div class="server-pill" id="serverPill" title="Internetes kapcsolat (jelzőszerver)"><i></i><span>Kapcsolódás…</span></div>
+  <div class="win-ctrl">
+    <button data-win="min" title="Kis méret"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+    <button data-win="max" title="Teljes méret"><svg viewBox="0 0 12 12"><rect x="2" y="2" width="8" height="8" rx="1.5"/></svg></button>
+    <button data-win="close" class="close" title="Bezárás (a tálcán fut tovább)"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+  </div>
+</header>
+
+<div class="shell">
+  <nav class="sidebar glass">
+    <button class="nav-btn active" data-view="home" title="Kezdőlap"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg><span>Kezdőlap</span></button>
+    <button class="nav-btn" data-view="settings" title="Beállítások"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Beállítások</span></button>
+    <div class="nav-indicator"></div>
+  </nav>
+
+  <main class="views">
+    <!-- KEZDŐLAP -->
+    <section class="view active" id="view-home">
+      <div class="hero">
+        <h1 class="reveal">Egy billentyűzet, <span class="grad-text">minden gép</span>.</h1>
+        <p class="reveal" style="--d:.08s">Vidd ki az egeret a képernyő szélén – a másik gépen folytatódik, a billentyűzet és a vágólap követi.</p>
+      </div>
+      <div class="perm-banner glass hidden" id="permBanner">
+        <div class="ub-icon"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+        <div class="ub-text"><b>Engedély szükséges a Macen</b><small>Rendszerbeállítások → Adatvédelem és biztonság → Kisegítő hozzáférés → kapcsold be a GlassKeyt.</small></div>
+        <button class="btn primary" id="permBtn">Beállítások megnyitása</button>
+      </div>
+      <div class="status-strip reveal" style="--d:.12s">
+        <div class="now-pill" id="nowPill"><i></i><span id="nowText">Ezt a gépet használod</span></div>
+        <span class="hint" style="margin:0">Vissza bármikor: <span class="kbd">Ctrl</span> + <span class="kbd">Alt</span> + <span class="kbd">F12</span></span>
+      </div>
+
+      <!-- Elrendezés -->
+      <article class="card glass layout-card reveal" style="--d:.16s">
+        <div class="card-head">
+          <div class="chip"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="8" height="6" rx="1.5"/><rect x="13" y="5" width="8" height="6" rx="1.5"/><rect x="8" y="13" width="8" height="6" rx="1.5"/></svg>Képernyők elrendezése</div>
+          <span class="hint" style="margin:0" id="layoutInfo"></span>
+        </div>
+        <div class="stage" id="stage">
+          <div class="stage-inner" id="stageInner"></div>
+          <div class="stage-hint"><span>Húzd a gépeket oda, ahol a monitorod mellett állnak.</span><span id="stageHint2"></span></div>
+        </div>
+      </article>
+
+      <div class="cards">
+        <!-- Ez a gép -->
+        <article class="card glass tilt reveal" style="--d:.22s">
+          <div class="card-head">
+            <div class="chip"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/></svg>Ez a gép</div>
+            <span class="tag" id="myName">—</span>
+          </div>
+          <label class="label">Internetes azonosító</label>
+          <div class="my-id" id="myId" title="Kattints a másoláshoz">
+            <span class="digits" id="myIdDigits">— — —</span>
+            <button class="icon-btn" id="copyId" title="Másolás"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>
+          </div>
+          <p class="hint">Ha a gépek nem ugyanazon a hálózaton vannak, a vezérlő gépen ezt a számot add meg. Helyi hálózaton nem kell semmit beírni: a gépek megtalálják egymást.</p>
+          <label class="label" style="margin-top:16px">Helyi hálózati cím</label>
+          <div class="ipline" id="ipLine"></div>
+          <div class="toggles">
+            <label class="switch"><input type="checkbox" id="autostart"><span class="track"><span class="knob"></span></span><span class="sw-label"><svg viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 7.7a8 8 0 1 0 11.4 0"/></svg><span id="autostartLabel">Indítás a Windows-zal (a tálcán)</span></span></label>
+          </div>
+        </article>
+
+        <!-- Gép hozzáadása -->
+        <article class="card glass tilt reveal" style="--d:.28s">
+          <div class="card-head">
+            <div class="chip"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Gép hozzáadása</div>
+          </div>
+          <label class="label">A helyi hálózaton</label>
+          <ul class="found-list" id="foundList"></ul>
+          <div class="divider">vagy interneten át</div>
+          <div class="id-input-wrap">
+            <input id="remoteId" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="123 456 789" maxlength="11">
+          </div>
+          <button class="btn primary big" id="connectBtn"><span class="btn-label">Kapcsolódás</span><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+          <p class="hint">Nem látszik a másik gép? Add meg az IP címét: <button class="link" id="manualIp">IP cím megadása</button></p>
+          <div class="row hidden" id="ipRow" style="margin-top:8px">
+            <input class="small-input" id="ipInput" placeholder="192.168.1.20" spellcheck="false">
+            <button class="btn ghost" id="ipConnect">Kapcsolódás</button>
+          </div>
+        </article>
+      </div>
+
+      <div class="features reveal" style="--d:.34s">
+        <div class="feat"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg><div><b>Minimális késleltetés</b><span>Közvetlen kapcsolat, nincs puffer</span></div></div>
+        <div class="feat"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><div><b>Végig titkosítva</b><span>Noise · X25519 · ChaCha20</span></div></div>
+        <div class="feat"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01M8 14h8"/></svg><div><b>Magyar billentyűzet</b><span>Fizikai scan kódok, AltGr is</span></div></div>
+        <div class="feat"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg><div><b>Közös vágólap</b><span>Szöveg és kép</span></div></div>
+      </div>
+    </section>
+
+    <!-- BEÁLLÍTÁSOK -->
+    <section class="view" id="view-settings">
+      <div class="hero small"><h1 class="reveal">Beállítások</h1><p class="reveal" style="--d:.06s">Váltás, vágólap, hálózat és megjelenés.</p></div>
+      <div class="settings-grid">
+        <article class="card glass reveal" style="--d:.1s">
+          <h3>Képernyőváltás</h3>
+          <div class="field"><label for="setCorner">Sarkok holt zónája <output id="cornerOut"></output></label>
+            <input type="range" id="setCorner" min="0" max="120" step="2"></div>
+          <div class="field"><label for="setDelay">Késleltetés a szélen <output id="delayOut"></output></label>
+            <input type="range" id="setDelay" min="0" max="600" step="25"></div>
+          <label class="switch"><input type="checkbox" id="setBlockBtn"><span class="track"><span class="knob"></span></span><span class="sw-label">Ne váltson lenyomott egérgombbal (húzás közben)</span></label>
+          <label class="switch"><input type="checkbox" id="setHide"><span class="track"><span class="knob"></span></span><span class="sw-label">Kurzor elrejtése ezen a gépen, amíg máshol jár</span></label>
+          <label class="switch"><input type="checkbox" id="setSwap"><span class="track"><span class="knob"></span></span><span class="sw-label">Mac ↔ PC: a PC Ctrl gombja a Mac Cmd gombja</span></label>
+          <h3>Billentyűk</h3>
+          <div class="keys-help">
+            <span><span class="kbd">Ctrl</span>+<span class="kbd">Alt</span>+<span class="kbd">F12</span></span><span>azonnal vissza erre a gépre</span>
+          </div>
+          <p class="hint">A gombokat fizikai helyük szerint küldjük, így a másik gép saját kiosztása (pl. magyar) érvényesül – az <b>Ő, Ű, Á</b> és az AltGr-es jelek is.</p>
+          <h3>Vágólap</h3>
+          <label class="switch"><input type="checkbox" id="setClipText"><span class="track"><span class="knob"></span></span><span class="sw-label">Szöveg megosztása</span></label>
+          <label class="switch"><input type="checkbox" id="setClipImg"><span class="track"><span class="knob"></span></span><span class="sw-label">Képek megosztása</span></label>
+        </article>
+        <article class="card glass reveal" style="--d:.16s">
+          <h3>Hálózat</h3>
+          <div class="field"><label for="setName">A gép neve</label>
+            <input id="setName" spellcheck="false" maxlength="40"></div>
+          <label class="switch"><input type="checkbox" id="setInternet"><span class="track"><span class="knob"></span></span><span class="sw-label">Kapcsolódás interneten át is</span></label>
+          <div class="field" style="margin-top:8px"><label for="setServer">Jelzőszerver címe</label>
+            <input id="setServer" spellcheck="false" placeholder="wss://sajat-szerver.hu"></div>
+          <button class="btn primary" id="saveNet">Mentés</button>
+          <p class="hint" id="portInfo"></p>
+          <h3>Párosított gépek</h3>
+          <ul class="paired" id="pairedList"></ul>
+        </article>
+        <article class="card glass reveal" style="--d:.22s">
+          <h3>Megjelenés</h3>
+          <label class="switch"><input type="checkbox" id="setFx" checked><span class="track"><span class="knob"></span></span><span class="sw-label">Háttér animációk és részecskék</span></label>
+          <label class="switch"><input type="checkbox" id="setTilt" checked><span class="track"><span class="knob"></span></span><span class="sw-label">3D döntés kártyákon</span></label>
+          <h3>Frissítések</h3>
+          <div class="field"><label for="setRepo">GitHub tároló (felhasználó/tároló)</label>
+            <input id="setRepo" spellcheck="false" placeholder="Blackone111/GlassKey"></div>
+          <button class="btn ghost" id="checkUpd">Frissítés keresése</button>
+          <p class="hint" id="updStatus"></p>
+          <button class="btn ghost" id="quitBtn" style="margin-top:14px">Kilépés a GlassKeyből</button>
+          <div class="about" id="about"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Jóváhagyás (ezen a gépen) -->
+<div class="modal hidden" id="approveModal">
+  <div class="modal-card glass incoming">
+    <div class="ring-avatar"><span></span><span></span><div class="avatar" id="apAvatar">?</div></div>
+    <h3><span id="apName">Valaki</span> vezérelné ezt a gépet</h3>
+    <p>Ellenőrizd, hogy a másik gépen is ez a kód látszik:</p>
+    <div class="code-big" id="apCode">000 000</div>
+    <p>Engedélyezés után egérrel, billentyűzettel vezérelheti ezt a gépet, és közös lesz a vágólap. Legközelebb már nem kérdezünk rá.<br><small id="apLink"></small></p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="apReject">Elutasítás</button>
+      <button class="btn primary" id="apAccept">Engedélyezés</button>
+    </div>
+  </div>
+</div>
+
+<!-- Várakozás a másik gép jóváhagyására -->
+<div class="waiting-banner glass hidden" id="waitBanner">
+  <i class="wb-spin"></i>
+  <div><small id="wbTitle">Jóváhagyásra vár a másik gépen</small><b class="code" id="wbCode">— — —</b></div>
+</div>
+
+<div class="update-banner glass hidden" id="updBanner">
+  <div class="ub-icon"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></div>
+  <div class="ub-text"><b id="ubTitle">Új verzió érhető el</b><small id="ubSub"></small></div>
+  <button class="btn ghost" id="ubLater">Később</button>
+  <button class="btn primary" id="ubInstall"><span class="btn-label">Frissítés</span></button>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="fx.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
