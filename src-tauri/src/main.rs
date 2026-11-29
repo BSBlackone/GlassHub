@@ -62,6 +62,15 @@ pub fn rt_handle() -> tokio::runtime::Handle {
 }
 
 pub fn shutdown_all() {
+    // tokio szálon (pl. aszinkron parancsból, mint a frissítés) a key::shutdown block_on-ja
+    // pánikolna, és a parancs sosem térne vissza: ilyenkor külön szálon fut le
+    if tokio::runtime::Handle::try_current().is_ok() {
+        let _ = std::thread::spawn(shutdown_inner).join();
+    } else {
+        shutdown_inner();
+    }
+}
+fn shutdown_inner() {
     share::input::release_all();
     key::shutdown();
     download::shutdown();
