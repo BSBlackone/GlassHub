@@ -33,6 +33,16 @@ jobs:
           ls -la; echo '----- config -----'; cat config.yaml
       - name: Import és ONNX export
         run: |
+          # a nagy (fp32-ben 1,7 GB-os) modellnél a nyomkövetés külső adatfájlt ír; az fp16 végeredmény egyetlen fájlba fér,
+          # ezért az ideiglenes külső fájlt töröljük az ellenőrzés előtt
+          python - <<'PY'
+          import unblend.onnx as m, pathlib
+          p = pathlib.Path(m.__file__); s = p.read_text()
+          old = "        external_files = sidecars()\n"
+          assert old in s
+          s = s.replace(old, "        import shutil\n        for _p in sidecars():\n            shutil.rmtree(_p) if _p.is_dir() else _p.unlink()\n        external_files = sidecars()\n")
+          p.write_text(s); print('patched', p)
+          PY
           unblend models import model.ckpt --name ${{ matrix.name }} --config config.yaml --license "see source" --note "${{ matrix.ckpt }}"
           unblend models info ${{ matrix.name }} || true
           unblend export-onnx -m ${{ matrix.name }} --precision fp16 --static-batch -o ${{ matrix.name }}_fp16.onnx
