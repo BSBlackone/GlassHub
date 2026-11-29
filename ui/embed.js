@@ -10,7 +10,7 @@
     const invoke = (cmd, args, opts) => T.core.invoke(cmd.startsWith('plugin:') ? cmd : PRE + cmd, args, opts);
     window.__TAURI__ = Object.assign({}, T, { core: Object.assign({}, T.core, { invoke }) });
   }
-  document.documentElement.classList.add('embedded');
+  document.documentElement.classList.add('embedded', 'mod-' + MOD);
   const post = msg => { try { P && P.postMessage(Object.assign({ gh: 1, mod: MOD }, msg), '*'); } catch {} };
 
   // fontos ablakok (bejövő kapcsolat, jóváhagyás): a GlassHub erre a részre vált

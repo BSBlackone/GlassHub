@@ -28,3 +28,4 @@ body.fs .hub-bar { display: none; }
 #modPill { max-width: 240px; }
 #modPill span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1100px) { .mod-tab span { display: none; } .mod-tab { padding: 0 10px; } }
+.mod-tab .dot.upd { background: var(--a2); box-shadow: 0 0 8px var(--a2); }

@@ -75,6 +75,12 @@ addEventListener('message', e => {
   if (d.type === 'open' && FULL[d.to]) { show(d.to); if (d.connect) send('share', { type: 'connect', id: d.connect }); return; }
   if (d.type === 'fx') { for (const k in frames) send(k, { type: 'fx', on: d.on }); return; }
   if (!id) return;
+  // a kezdőlap jelzi, ha új GlassHub verzió érhető el: kék pötty a Kezdőlap fülön
+  if (d.type === 'pill' && id === 'home') {
+    let dot = tabs.home.querySelector('.dot');
+    if (/\bupd\b/.test(d.cls)) { if (!dot) { dot = document.createElement('i'); dot.className = 'dot upd'; tabs.home.appendChild(dot); } }
+    else if (dot) dot.remove();
+  }
   if (d.type === 'pill' && id !== 'home') {
     pills[id] = d; renderPill();
     // állapotpötty a fülön (zöld: rendben, piros: hiba)
