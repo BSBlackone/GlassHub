@@ -1,0 +1,29 @@
+{
+  "name": "notes-build",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@tiptap/core": "^3.35.1",
+    "@tiptap/extension-collaboration": "^3.35.1",
+    "@tiptap/extension-collaboration-caret": "^3.35.1",
+    "@tiptap/extension-highlight": "^3.35.1",
+    "@tiptap/extension-list": "^3.35.1",
+    "@tiptap/extension-text-align": "^3.35.1",
+    "@tiptap/extension-text-style": "^3.35.1",
+    "@tiptap/extensions": "^3.35.1",
+    "@tiptap/pm": "^3.35.1",
+    "@tiptap/starter-kit": "^3.35.1",
+    "esbuild": "^0.28.2",
+    "qrcode-generator": "^2.0.4",
+    "tweetnacl": "^1.0.3",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
+  }
+}

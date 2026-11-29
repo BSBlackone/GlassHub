@@ -7,6 +7,7 @@ mod cam;
 mod download;
 mod hub;
 mod key;
+mod notes;
 mod share;
 mod sys;
 #[cfg(all(windows, target_env = "gnu"))]
@@ -90,6 +91,7 @@ fn main() {
             cam::c_cam_init, cam::c_cam_offer, cam::c_cam_candidate, cam::c_cam_close, cam::c_cam_send, cam::c_cam_opts, cam::c_cam_paused, cam::c_cam_preview, cam::c_pro_config, cam::c_pro_frame, cam::c_pro_mask, cam::c_cam_stats, cam::c_mic_status, cam::c_qr, cam::c_vcam_status, cam::c_vcam_ensure, cam::c_vcam_install_machine, cam::c_vcam_uninstall, cam::c_open_url, cam::c_app_info,
             key::k_state, key::k_connect_lan, key::k_connect_id, key::k_approve, key::k_forget, key::k_set_layout, key::k_set_settings, key::k_app_info, key::k_set_autostart, key::k_open_permission, key::k_hide_window, key::k_quit,
             download::d_get_state, download::d_set_settings, download::d_probe, download::d_add_download, download::d_pause, download::d_resume, download::d_pause_all, download::d_resume_all, download::d_remove, download::d_clear_done, download::d_reschedule, download::d_video_info, download::d_spotify_info, download::d_tools_status, download::d_install_tools, download::d_update_ytdlp, download::d_open_item, download::d_open_dir, download::d_pick_dir, download::d_app_info, download::d_cancel_shutdown,
+            notes::n_store_get, notes::n_store_set, notes::n_store_del, notes::n_info, notes::n_open_dir,
             hub::h_app_info, hub::h_open_folder, hub::h_open_url, hub::h_devices_load, hub::h_devices_save, hub::h_wake, hub::h_autostart_get, hub::h_autostart_set, hub::h_set_close_to_tray, hub::h_quit, hub::h_hide, hub::h_self_update,
         ])
         .setup(move |app| {

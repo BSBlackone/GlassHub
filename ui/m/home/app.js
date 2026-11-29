@@ -40,6 +40,7 @@ const IC = {
   key: '<rect x="2" y="6" width="20" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   down: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
   app: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12h8M12 8v8"/>',
+  note: '<path d="M6 3h9l4 4v14H6Z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
   play: '<path d="M7 4.5v15l12.5-7.5Z"/>',
@@ -62,6 +63,7 @@ const MODS = [
   { id: 'share', name: 'GlassShare', desc: 'Képernyőmegosztás hanggal és távvezérléssel, bárhová az interneten át.', icon: 'share', c1: '#7c5cff', c2: '#22d3ee' },
   { id: 'cam', name: 'GlassCam', desc: 'A telefonod kamerája webkameraként a gépen. Pro: háttér elmosás és szűrők.', icon: 'cam', c1: '#db2777', c2: '#f472b6', mac: 'macOS-en a virtuális kamera még nem érhető el' },
   { id: 'key', name: 'GlassKey', desc: 'Egy billentyűzet és egér több géphez, a képernyő szélén átlépve. Mac és Windows között is.', icon: 'key', c1: '#0d9488', c2: '#34d399' },
+  { id: 'notes', name: 'Notes', desc: 'Közös jegyzetek élőben: meghívókóddal vagy QR-kóddal, gépen és telefonon is, formázással.', icon: 'note', c1: '#6366f1', c2: '#22d3ee' },
   { id: 'download', name: 'GlassDownload', desc: 'Letöltéskezelő szüneteltetéssel, sebességkorláttal és ütemezéssel.', icon: 'down', c1: '#f59e0b', c2: '#fb7185' },
 ];
 const status = {}; // mod → { text, ok, bad }

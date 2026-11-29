@@ -5,3 +5,4 @@ src-tauri/target/
 GlassHub.exe
 *.log
 node_modules/
+node_modules/
