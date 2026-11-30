@@ -1324,6 +1324,18 @@ addEventListener('dragenter', e => { if ([...(e.dataTransfer?.types || [])].incl
 addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
 addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; $('#dropVeil').classList.add('hidden'); } });
 addEventListener('drop', e => { e.preventDefault(); dragN = 0; $('#dropVeil').classList.add('hidden'); const f = e.dataTransfer?.files?.[0]; if (f) newProject(f); });
+// GlassDownload „Szétbontás" gombja: a Hub behozza a fájlt a splitter mappába és ide küldi (rel út + eredeti név)
+try {
+  TAURI.event.listen('gh-splitter-import', async e => {
+    const { rel, name } = e.payload || {};
+    if (!rel) return;
+    try {
+      const buf = await fetch(fsx.url(rel)).then(r => r.arrayBuffer());
+      await newProject(new File([buf], name || 'audio'));
+    } catch (er) { toast('Nem sikerült betölteni a letöltött fájlt: ' + er, 'bad'); }
+    finally { fsx.del(rel).catch(() => {}); }
+  });
+} catch {}
 
 /* ================= megosztás ================= */
 let SHOW_INVITE = null;

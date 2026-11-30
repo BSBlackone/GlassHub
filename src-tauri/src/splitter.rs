@@ -37,6 +37,24 @@ fn rel(p: &str) -> Result<PathBuf, String> {
     Ok(out)
 }
 
+/// külső fájl (pl. GlassDownload) behozatala a splitter mappába átmeneti néven; (rel_út, eredeti_név)
+pub fn stage_import(src: &Path) -> Result<(String, String), String> {
+    if !src.is_file() {
+        return Err("a fájl nem található".into());
+    }
+    let name = src.file_name().and_then(|n| n.to_str()).unwrap_or("audio").to_string();
+    let ext: String = src.extension().and_then(|e| e.to_str()).unwrap_or("").chars().filter(|c| c.is_ascii_alphanumeric()).take(5).collect();
+    let ext = if ext.is_empty() { "audio".to_string() } else { ext.to_lowercase() };
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let relp = format!("import/{stamp:x}.{ext}");
+    let dest = rel(&relp)?;
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::copy(src, &dest).map_err(|e| e.to_string())?;
+    Ok((relp, name))
+}
+
 fn store_path(key: &str) -> Result<PathBuf, String> {
     if key.is_empty() || key.len() > 160 || key.starts_with('.') || !key.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')) {
         return Err("érvénytelen kulcs".into());
