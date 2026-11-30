@@ -1,9 +1,17 @@
 // GlassHub – az összes Glass alkalmazás egyetlen programban (Tauri + Rust)
 // Részek: GlassShare (képernyőmegosztás + távvezérlés), GlassCam (+Pro), GlassKey, GlassDownload.
-// Minden rész a saját parancsait előtaggal kapja: s_ (Share), c_ (Cam), k_ (Key), d_ (Download), n_ (Notes), p_ (Splitter), h_ (Hub).
+// Minden rész a saját parancsait előtaggal kapja: s_ (Share), c_ (Cam), k_ (Key), d_ (Download), n_ (Notes), p_ (Splitter),
+// st_ (Status), f_ (FPS), l_ (Library), cl_ (Cleaner), dr_ (Driver), rgb_ (Lights), h_ (Hub).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod cam;
+mod cleaner;
+mod driver;
+mod fps;
+mod library;
+mod lights;
+mod status;
+mod winutil;
 mod download;
 mod hub;
 mod key;
@@ -72,6 +80,8 @@ pub fn shutdown_all() {
 }
 fn shutdown_inner() {
     share::input::release_all();
+    fps::shutdown();
+    lights::shutdown();
     key::shutdown();
     download::shutdown();
 }
@@ -81,6 +91,8 @@ pub fn quit_app(app: &tauri::AppHandle) {
 }
 
 fn main() {
+    // rendszergazdai belső feladat (GlassCleaner stb.): elvégzi és kilép, ablak nélkül
+    winutil::maybe_run_elevated_task();
     init_log();
     log::info!("GlassHub {} indul ({})", env!("CARGO_PKG_VERSION"), std::env::consts::OS);
     std::panic::set_hook(Box::new(|p| {
@@ -100,6 +112,10 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("gsplit", |_ctx, req, responder| {
             std::thread::spawn(move || responder.respond(splitter::protocol(&req)));
         })
+        // GlassLibrary: a játékok helyi borítóképei
+        .register_asynchronous_uri_scheme_protocol("glib", |_ctx, req, responder| {
+            std::thread::spawn(move || responder.respond(library::protocol(&req)));
+        })
         .invoke_handler(tauri::generate_handler![
             share::s_native_start, share::s_native_stop, share::s_native_offer, share::s_native_answer, share::s_native_candidate, share::s_native_close, share::s_native_send, share::s_native_source, share::s_native_stats, share::s_native_config, share::s_mic_packet, share::s_mic_status, share::s_open_url, share::s_app_info, share::s_monitors, share::s_window_rect, share::s_set_target, share::s_send_input, share::s_send_inputs, share::s_send_input_on, share::s_status, share::s_release_all,
             cam::c_cam_init, cam::c_cam_offer, cam::c_cam_candidate, cam::c_cam_close, cam::c_cam_send, cam::c_cam_opts, cam::c_cam_paused, cam::c_cam_preview, cam::c_pro_config, cam::c_pro_frame, cam::c_pro_mask, cam::c_cam_stats, cam::c_mic_status, cam::c_qr, cam::c_vcam_status, cam::c_vcam_ensure, cam::c_vcam_install_machine, cam::c_vcam_uninstall, cam::c_open_url, cam::c_app_info,
@@ -107,11 +123,20 @@ fn main() {
             download::d_get_state, download::d_set_settings, download::d_probe, download::d_add_download, download::d_pause, download::d_resume, download::d_pause_all, download::d_resume_all, download::d_remove, download::d_clear_done, download::d_reschedule, download::d_video_info, download::d_spotify_info, download::d_tools_status, download::d_install_tools, download::d_update_ytdlp, download::d_open_item, download::d_open_dir, download::d_pick_dir, download::d_app_info, download::d_cancel_shutdown,
             notes::n_store_get, notes::n_store_set, notes::n_store_del, notes::n_info, notes::n_open_dir,
             splitter::p_store_get, splitter::p_store_set, splitter::p_store_del, splitter::p_info, splitter::p_write, splitter::p_read, splitter::p_list, splitter::p_sha, splitter::p_delete, splitter::p_rename, splitter::p_open, splitter::p_export, splitter::p_export_all, splitter::p_models, splitter::p_model_get, splitter::p_model_cancel, splitter::p_model_del,
+            status::st_snapshot, status::st_static, status::st_kill, status::st_open_taskmgr,
+            fps::f_state, fps::f_install, fps::f_start, fps::f_stop, fps::f_current, fps::f_overlay, fps::f_overlay_fit, fps::f_overlay_data, fps::f_set_settings, fps::f_history, fps::f_history_clear, fps::f_grant,
+            library::l_scan, library::l_list, library::l_set_meta, library::l_add_custom, library::l_remove_custom, library::l_launch, library::l_open_dir, library::l_open_store, library::l_cover_lookup, library::l_pick_exe,
+            cleaner::cl_scan, cleaner::cl_clean, cleaner::cl_stats, cleaner::cl_startup_list, cleaner::cl_startup_set, cleaner::cl_big_files, cleaner::cl_reveal, cleaner::cl_trash,
+            driver::dr_list, driver::dr_check, driver::dr_install, driver::dr_backup, driver::dr_restore, driver::dr_default_backup_dir, driver::dr_open, driver::dr_pick_dir,
+            lights::rgb_state, lights::rgb_connect, lights::rgb_refresh, lights::rgb_start, lights::rgb_install, lights::rgb_set, lights::rgb_hw, lights::rgb_profiles, lights::rgb_load_profile, lights::rgb_autostart, lights::rgb_open_site,
             hub::h_app_info, hub::h_open_folder, hub::h_open_url, hub::h_devices_load, hub::h_devices_save, hub::h_wake, hub::h_autostart_get, hub::h_autostart_set, hub::h_set_close_to_tray, hub::h_quit, hub::h_hide, hub::h_self_update,
         ])
         .setup(move |app| {
             download::setup(app);
             key::setup(app);
+            fps::setup(app);
+            library::setup(app);
+            lights::setup(app);
             // tálcaikon: a GlassKey és a letöltések az ablak bezárása után is futnak
             let open = MenuItem::with_id(app, "open", "GlassHub megnyitása", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Kilépés", true, None::<&str>)?;

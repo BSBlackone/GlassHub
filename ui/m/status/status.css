@@ -1,0 +1,12 @@
+/* GlassStatus */
+.gpu-card .gpu-name { font-size: 12.5px; color: var(--muted); max-width: 60%; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.disk-row .bar { margin-top: 7px; }
+.temp-val { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 58px; text-align: right; }
+.temp-val.hot { color: var(--bad); text-shadow: 0 0 12px rgba(251,113,133,.6); }
+.temp-val.warm { color: var(--warn); }
+.kill-btn { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--muted); background: rgba(255,255,255,.05); border: 1px solid var(--stroke-soft); transition: .25s; }
+.kill-btn:hover { color: #fff; background: rgba(251,113,133,.25); border-color: rgba(251,113,133,.45); }
+.kill-btn svg { width: 14px; height: 14px; }
+.proc-name { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.proc-name i { width: 8px; height: 8px; border-radius: 50%; background: var(--a2); box-shadow: 0 0 8px var(--a2); flex: none; }
+.proc-cpu { display: inline-block; min-width: 54px; }
