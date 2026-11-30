@@ -292,7 +292,8 @@ async function previewLoop() {
       } else if (cam.live && performance.now() - (cam.lastPv || 0) > 2500) setLive(false);
     } catch {}
   }
-  requestAnimationFrame(previewLoop);
+  // élő képnél ~30 kép/mp, egyébként ritkán néz rá (nem ébreszti fölöslegesen a gépet)
+  setTimeout(() => requestAnimationFrame(previewLoop), cam.state === 'idle' || document.hidden ? 500 : 28);
 }
 
 /* ----- statisztika ----- */

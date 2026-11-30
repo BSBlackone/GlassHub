@@ -41,7 +41,7 @@ function load(id) {
   f.src = m.src; f.dataset.id = id; f.title = FULL[id];
   f.allow = 'display-capture *; camera *; microphone *; clipboard-read *; clipboard-write *; autoplay *; fullscreen *';
   const ld = document.createElement('div'); ld.className = 'frame-loader'; ld.innerHTML = '<i></i>';
-  f.addEventListener('load', () => { ld.classList.add('gone'); setTimeout(() => ld.remove(), 500); send(id, { type: 'active', on: id === active }); });
+  f.addEventListener('load', () => { ld.classList.add('gone'); setTimeout(() => ld.remove(), 500); send(id, { type: 'active', on: id === active }); setTimeout(() => { if (active !== id) f.classList.add('off'); }, 1500); });
   $('#frames').append(f, ld);
   frames[id] = f;
   return f;
@@ -56,7 +56,18 @@ function show(id) {
   if (!FULL[id]) id = 'home';
   const prev = active; active = id;
   load(id);
+  // a rejtett fülek display:none-t kapnak az áttűnés után: nem futnak animációik és rajzolásuk
+  const cur = frames[id];
+  if (cur.classList.contains('off')) {
+    cur.classList.remove('off');
+    void cur.offsetWidth; // az áttűnés induljon el
+    safe(() => cur.contentWindow.dispatchEvent(new Event('resize')));
+  }
   for (const k in frames) frames[k].classList.toggle('active', k === id);
+  if (prev && prev !== id && frames[prev]) {
+    const pf = frames[prev];
+    setTimeout(() => { if (active !== prev) pf.classList.add('off'); }, 480);
+  }
   for (const k in tabs) tabs[k].classList.toggle('active', k === id);
   moveGlow();
   // keskeny ablakban csak az aktív fül felirata látszik: a szélesség változik, a jelölő utána igazodik

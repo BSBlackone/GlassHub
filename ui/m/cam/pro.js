@@ -139,7 +139,7 @@ const PRO = (() => {
         }
       } catch {}
     } else if (built && cam.state === 'idle') q('#proPvFrame').classList.remove('live');
-    requestAnimationFrame(pvLoop);
+    setTimeout(() => requestAnimationFrame(pvLoop), cam.state === 'idle' || document.hidden || !(q('#view-pro') && q('#view-pro').classList.contains('active')) ? 500 : 28);
   }
 
   /* ---------- felület ---------- */

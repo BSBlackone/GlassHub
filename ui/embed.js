@@ -16,6 +16,19 @@
     window.__TAURI__ = Object.assign({}, T, { core: Object.assign({}, T.core, { invoke }) });
   }
   document.documentElement.classList.add('embedded', 'mod-' + MOD);
+
+  // háttérben lévő rész: a requestAnimationFrame hívások várnak, amíg a fül újra aktív lesz
+  // (a rejtett fülek animációs ciklusai különben folyamatosan képkockát rajzoltattak az egész ablakkal)
+  let ghActive = true;
+  const rafQ = new Map();
+  let rafN = 0;
+  const oRaf = window.requestAnimationFrame.bind(window), oCaf = window.cancelAnimationFrame.bind(window);
+  window.requestAnimationFrame = cb => { if (ghActive) return oRaf(cb); rafN -= 1; rafQ.set(rafN, cb); return rafN; };
+  window.cancelAnimationFrame = id => { if (id < 0) rafQ.delete(id); else oCaf(id); };
+  function setActive(on) {
+    ghActive = on;
+    if (on && rafQ.size) { const q = [...rafQ.values()]; rafQ.clear(); q.forEach(cb => oRaf(cb)); }
+  }
   const post = msg => { try { P && P.postMessage(Object.assign({ gh: 1, mod: MOD }, msg), '*'); } catch {} };
 
   // fontos ablakok (bejövő kapcsolat, jóváhagyás): a GlassHub erre a részre vált
@@ -43,7 +56,7 @@
   addEventListener('message', e => {
     const d = e.data || {};
     if (!d.gh || e.source !== P) return;
-    if (d.type === 'active') { if (window.FX) FX.pause(!d.on || document.hidden); }
+    if (d.type === 'active') { setActive(!!d.on); if (window.FX) FX.pause(!d.on || document.hidden); }
     if (d.type === 'fx' && window.FX) { FX.setParticles(!!d.on); }
     // címjegyzékből kapcsolódás: a GlassShare azonosító beírása és Kapcsolódás
     if (d.type === 'connect' && MOD === 'share') {
