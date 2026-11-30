@@ -115,6 +115,12 @@ document.addEventListener('visibilitychange', () => { if (active) send(active, {
 // Ctrl+1..9: gyors váltás
 addEventListener('keydown', e => { if (e.ctrlKey && !e.shiftKey && /^[1-9]$/.test(e.key) && MODS[+e.key - 1]) { show(MODS[+e.key - 1].id); e.preventDefault(); } });
 
+/* ---------- események a Rust oldalról (glasshub:// linkek, pl. a GlassBrowser YouTube letöltés gombja) ---------- */
+if (TAURI && TAURI.event) {
+  TAURI.event.listen('gh-open', e => { const d = e.payload || {}; if (FULL[d.to]) show(d.to); });
+  TAURI.event.listen('gh-alert', e => { const d = e.payload || {}; send('home', { type: 'toast', text: d.text || 'Hiba', kind: 'bad' }); if (d.to && FULL[d.to]) show(d.to); });
+}
+
 /* ---------- indulás: az utolsó fül azonnal, a többi rész kicsit később (a háttérben is futniuk kell) ---------- */
 const first = safe(() => localStorage.getItem('hub.tab')) || 'home';
 show(first);

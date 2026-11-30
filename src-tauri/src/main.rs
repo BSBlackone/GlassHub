@@ -107,6 +107,8 @@ fn main() {
     tauri::Builder::default()
         // második indításkor a már futó ablak jön elő
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| key::show_main(app)))
+        // glasshub:// linkek (pl. a GlassBrowser YouTube letöltés gombja); a második indítás linkjét az egypéldányos bővítmény adja át
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         // GlassSplitter: a projektek hangfájljai és a modellek a felületnek (lejátszás, modell betöltés)
         .register_asynchronous_uri_scheme_protocol("gsplit", |_ctx, req, responder| {
@@ -129,10 +131,36 @@ fn main() {
             cleaner::cl_scan, cleaner::cl_clean, cleaner::cl_stats, cleaner::cl_startup_list, cleaner::cl_startup_set, cleaner::cl_big_files, cleaner::cl_reveal, cleaner::cl_trash,
             driver::dr_list, driver::dr_check, driver::dr_install, driver::dr_backup, driver::dr_restore, driver::dr_default_backup_dir, driver::dr_open, driver::dr_pick_dir,
             lights::rgb_state, lights::rgb_connect, lights::rgb_refresh, lights::rgb_start, lights::rgb_install, lights::rgb_set, lights::rgb_hw, lights::rgb_profiles, lights::rgb_load_profile, lights::rgb_autostart, lights::rgb_open_site,
-            hub::h_app_info, hub::h_open_folder, hub::h_open_url, hub::h_devices_load, hub::h_devices_save, hub::h_wake, hub::h_autostart_get, hub::h_autostart_set, hub::h_set_close_to_tray, hub::h_quit, hub::h_hide, hub::h_self_update,
+            hub::h_app_info, hub::h_open_folder, hub::h_open_url, hub::h_devices_load, hub::h_devices_save, hub::h_wake, hub::h_autostart_get, hub::h_autostart_set, hub::h_set_close_to_tray, hub::h_quit, hub::h_hide, hub::h_self_update, hub::h_browser_status, hub::h_browser_open, hub::h_browser_install,
         ])
         .setup(move |app| {
             download::setup(app);
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                // Windowson a hordozható exe maga jegyzi be a glasshub:// sémát (HKCU)
+                #[cfg(any(windows, target_os = "linux"))]
+                if let Err(e) = app.deep_link().register_all() {
+                    log::warn!("glasshub:// bejegyzés: {e}");
+                }
+                let h = app.handle().clone();
+                app.deep_link().on_open_url(move |ev| {
+                    for u in ev.urls() {
+                        hub::handle_link(&h, u.as_str());
+                    }
+                });
+                // ha a link indította el a GlassHubot
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    let h = app.handle().clone();
+                    let urls: Vec<String> = urls.iter().map(|u| u.to_string()).collect();
+                    // a felület betöltése után, hogy a Letöltés fül átvehesse
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(1500));
+                        for u in urls {
+                            hub::handle_link(&h, &u);
+                        }
+                    });
+                }
+            }
             key::setup(app);
             fps::setup(app);
             library::setup(app);

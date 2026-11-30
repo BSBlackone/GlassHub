@@ -181,7 +181,7 @@ fn check_url(url: &str) -> Result<(), String> {
 }
 
 /// letöltés a Windows beépített curl.exe-jével, haladás „hub-dl” eseményekkel
-fn download(app: &tauri::AppHandle, url: &str, dest: &Path, total: u64) -> Result<(), String> {
+fn download(app: &tauri::AppHandle, ev: &str, url: &str, dest: &Path, total: u64) -> Result<(), String> {
     let _ = std::fs::remove_file(dest);
     let mut cmd = std::process::Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
     cmd.args(["-L", "--fail", "--silent", "--show-error", "--retry", "2", "-o"]).arg(dest).arg(url);
@@ -189,7 +189,7 @@ fn download(app: &tauri::AppHandle, url: &str, dest: &Path, total: u64) -> Resul
     let mut child = hidden(&mut cmd).spawn().map_err(|e| format!("Letöltés sikertelen (curl): {e}"))?;
     loop {
         let got = std::fs::metadata(dest).map(|m| m.len()).unwrap_or(0);
-        let _ = app.emit("hub-dl", serde_json::json!({ "got": got, "total": total }));
+        let _ = app.emit(ev, serde_json::json!({ "got": got, "total": total }));
         match child.try_wait() {
             Ok(Some(_)) => break,
             Ok(None) => std::thread::sleep(std::time::Duration::from_millis(150)),
@@ -227,7 +227,7 @@ pub async fn h_self_update(app: tauri::AppHandle, url: String, total: u64) -> Re
         let new = dir.join(format!("{stem}.new.exe"));
         let old = dir.join(format!("{stem}.old.exe"));
         log::info!("frissítés: {url} → {}", new.display());
-        download(&a2, &url, &new, total)?;
+        download(&a2, "hub-dl", &url, &new, total)?;
         let _ = std::fs::remove_file(&old);
         if let Err(e) = std::fs::rename(&exe, &old) {
             // a futó programfájlt valami fogja (pl. vírusirtó, vagy közben kicserélték):
@@ -287,4 +287,117 @@ pub fn cleanup_old_update() {
             }
         }
     }
+}
+
+/* ---------- glasshub:// linkek (GlassBrowser YouTube letöltés gomb) ---------- */
+fn query_param(q: &str, key: &str) -> Option<String> {
+    q.split('&').find_map(|kv| {
+        let (k, v) = kv.split_once('=')?;
+        (k == key).then(|| percent_encoding::percent_decode_str(&v.replace('+', " ")).decode_utf8_lossy().to_string())
+    })
+}
+const QUALITIES: [&str; 10] = ["best", "2160", "1440", "1080", "720", "480", "360", "mp3", "m4a", "wav"];
+fn is_youtube(u: &str) -> bool {
+    let rest = match u.strip_prefix("https://") {
+        Some(r) => r,
+        None => return false,
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    matches!(host, "youtube.com" | "www.youtube.com" | "m.youtube.com" | "music.youtube.com" | "youtu.be")
+}
+/// glasshub://download?url=…&q=1080  ·  glasshub://open
+pub fn handle_link(app: &tauri::AppHandle, link: &str) {
+    let Some(rest) = link.strip_prefix("glasshub://") else { return };
+    let (action, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let action = action.trim_end_matches('/');
+    log::info!("glasshub link: {action}");
+    crate::key::show_main(app);
+    match action {
+        "download" => {
+            let Some(url) = query_param(query, "url") else { return };
+            if !is_youtube(&url) {
+                log::warn!("glasshub link: nem YouTube cím, elutasítva");
+                return;
+            }
+            let q = query_param(query, "q").filter(|q| QUALITIES.contains(&q.as_str())).unwrap_or_else(|| "1080".into());
+            let _ = app.emit("gh-open", serde_json::json!({ "to": "download" }));
+            crate::download::add_from_link(app.clone(), url, q);
+        }
+        _ => {}
+    }
+}
+
+/* ---------- GlassBrowser: állapot, indítás, telepítés / frissítés ---------- */
+#[derive(Serialize)]
+pub struct BrowserInfo {
+    installed: bool,
+    version: Option<String>,
+    exe: Option<String>,
+}
+fn browser_exe() -> Option<(PathBuf, Option<String>)> {
+    // a böngésző minden induláskor megírja: %LOCALAPPDATA%\Glass\browser.json
+    if let Ok(b) = std::fs::read(shared_dir().join("browser.json")) {
+        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&b) {
+            if let Some(e) = v["exe"].as_str() {
+                let p = PathBuf::from(e);
+                if p.exists() {
+                    return Some((p, v["version"].as_str().map(String::from)));
+                }
+            }
+        }
+    }
+    // alapértelmezett telepítési hely (még sosem futott)
+    let p = if cfg!(windows) { local_dir("Programs").join("GlassBrowser").join("GlassBrowser.exe") } else { PathBuf::from("/Applications/GlassBrowser.app") };
+    p.exists().then_some((p, None))
+}
+#[tauri::command]
+pub fn h_browser_status() -> BrowserInfo {
+    match browser_exe() {
+        Some((p, v)) => BrowserInfo { installed: true, version: v, exe: Some(p.display().to_string()) },
+        None => BrowserInfo { installed: false, version: None, exe: None },
+    }
+}
+fn launch_browser(args: &[&str]) -> Result<(), String> {
+    let (exe, _) = browser_exe().ok_or("A GlassBrowser nincs telepítve")?;
+    if cfg!(target_os = "macos") {
+        let mut c = std::process::Command::new("open");
+        c.arg("-a").arg(&exe);
+        if !args.is_empty() {
+            c.arg("--args").args(args);
+        }
+        c.spawn().map_err(|e| e.to_string())?;
+    } else {
+        std::process::Command::new(&exe).args(args).current_dir(exe.parent().unwrap_or(Path::new("."))).spawn().map_err(|e| format!("A GlassBrowser nem indult el: {e}"))?;
+    }
+    Ok(())
+}
+#[tauri::command]
+pub fn h_browser_open() -> Result<(), String> {
+    launch_browser(&[])
+}
+/// a legújabb kiadás telepítője a GitHubról (BSBlackone/GlassBrowser) – csendes telepítés, majd indítás
+#[tauri::command]
+pub async fn h_browser_install(app: tauri::AppHandle, url: String, total: u64) -> Result<(), String> {
+    check_url(&url)?;
+    if cfg!(target_os = "macos") {
+        return open_external(&url);
+    }
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let dir = hub_dir().join("browser-setup");
+        let _ = std::fs::create_dir_all(&dir);
+        let setup = dir.join("GlassBrowser-Setup.exe");
+        log::info!("GlassBrowser telepítő: {url}");
+        download(&app, "browser-dl", &url, &setup, total)?;
+        let _ = app.emit("browser-dl", serde_json::json!({ "got": total, "total": total, "phase": "install" }));
+        // a futó böngészőt a telepítő maga zárja be; /S = csendes, felhasználónkénti telepítés
+        let st = hidden(&mut std::process::Command::new(&setup)).arg("/S").status().map_err(|e| format!("A telepítő nem indult el: {e}"))?;
+        let _ = std::fs::remove_file(&setup);
+        if !st.success() {
+            return Err(format!("A telepítés sikertelen (kód: {:?})", st.code()));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        launch_browser(&[])
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

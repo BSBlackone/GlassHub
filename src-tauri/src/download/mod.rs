@@ -293,3 +293,33 @@ pub fn shutdown() {
         m.pause_all();
     }
 }
+
+/// GlassBrowser YouTube gomb: glasshub://download?url=…&q=… → videó letöltés felvétele
+/// (a videós eszközöket szükség esetén előbb letölti)
+pub fn add_from_link(app: tauri::AppHandle, url: String, quality: String) {
+    tauri::async_runtime::spawn(async move {
+        let m = mgr();
+        if let Err(e) = video::ensure_ytdlp(&m, None).await {
+            log::warn!("glasshub link: yt-dlp: {e}");
+        }
+        let _ = video::ensure_ffmpeg(&m, None).await;
+        let id = url.split("v=").nth(1).or_else(|| url.split("/shorts/").nth(1)).map(|s| s.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect::<String>()).filter(|s| s.len() >= 6);
+        let req = AddReq {
+            url: url.clone(),
+            name: None,
+            dir: None,
+            conns: None,
+            schedule_at: None,
+            paused: false,
+            video: Some(engine::VideoOpts { quality, playlist: false, thumb: id.map(|i| format!("https://i.ytimg.com/vi/{i}/hqdefault.jpg")), search: None, meta: None }),
+            size: None,
+        };
+        match m.add(req) {
+            Ok(_) => log::info!("glasshub link: letöltés felvéve: {url}"),
+            Err(e) => {
+                log::warn!("glasshub link: {e}");
+                let _ = app.emit("gh-alert", serde_json::json!({ "text": format!("A letöltés nem indult el: {e}") }));
+            }
+        }
+    });
+}
