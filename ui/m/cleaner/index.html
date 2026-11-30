@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>GlassCleaner</title>
+<link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../embed.css">
+<script src="../../embed.js" data-mod="cleaner" data-pre="cl_"></script>
+<link rel="stylesheet" href="../tools.css">
+<link rel="stylesheet" href="cleaner.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+</div>
+<canvas id="particles" aria-hidden="true"></canvas>
+<div class="noise" aria-hidden="true"></div>
+
+<header class="titlebar" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M14 3l7 7-9 9H5v-7Z"/><path class="logo-wave" d="M3 21h8"/></svg></div>
+    <span data-tauri-drag-region>Glass<b>Cleaner</b></span>
+  </div>
+  <div class="server-pill" id="pill" title=""><i></i><span>Takarítás</span></div>
+</header>
+
+<div class="shell">
+  <nav class="sidebar glass">
+    <button class="nav-btn active" data-view="clean" title="Takarítás"><svg viewBox="0 0 24 24"><path d="M14 3l7 7-9 9H5v-7Z"/><path d="M3 21h8"/></svg><span>Takarítás</span></button>
+    <button class="nav-btn" data-view="startup" title="Indítópult"><svg viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></svg><span>Indítópult</span></button>
+    <button class="nav-btn" data-view="big" title="Nagy fájlok"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6Z"/><path d="M14 3v5h5M9 13h7M9 17h4"/></svg><span>Nagy fájlok</span></button>
+    <div class="nav-indicator"></div>
+  </nav>
+
+  <main class="views">
+    <section class="view active" id="view-clean">
+      <div class="hero-row">
+        <div class="hero"><h1 class="reveal">Tiszta gép, <span class="grad-text">gyorsabb gép</span>.</h1>
+        <p class="reveal" style="--d:.08s">Ideiglenes fájlok, gyorsítótárak, összeomlási jelentések és a Lomtár – biztonságosan, a beállításaid és jelszavaid nélkül.</p></div>
+      </div>
+      <article class="card glass reveal clean-hero" style="--d:.12s">
+        <div class="ch-left">
+          <div class="label" id="sumLabel">Felszabadítható</div>
+          <div class="big-num" id="sumNum">—</div>
+          <div class="muted" id="sumSub">Kattints a Felmérés gombra.</div>
+          <div class="progress indet hidden" id="cleanProg" style="margin-top:14px"><i></i></div>
+        </div>
+        <div class="ch-right">
+          <button class="btn ghost" id="scanBtn"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span class="btn-label">Felmérés</span></button>
+          <button class="btn primary big" id="cleanBtn" disabled><svg viewBox="0 0 24 24"><path d="M14 3l7 7-9 9H5v-7Z"/><path d="M3 21h8"/></svg><span class="btn-label">Takarítás</span></button>
+          <div class="faint" id="totalStat" style="font-size:12px;text-align:right"></div>
+        </div>
+      </article>
+      <div id="cats"></div>
+    </section>
+
+    <section class="view" id="view-startup">
+      <div class="hero small"><h1 class="reveal">Gyorsabb <span class="grad-text">indulás</span>.</h1>
+      <p class="reveal" style="--d:.08s">A Windowszal együtt induló programok. Amit kikapcsolsz, nem törlődik – bármikor visszakapcsolhatod (ugyanaz, mint a Feladatkezelő Indítás lapja).</p></div>
+      <article class="card glass reveal" style="--d:.12s"><div class="rows" id="startup"></div></article>
+    </section>
+
+    <section class="view" id="view-big">
+      <div class="hero-row">
+        <div class="hero small"><h1 class="reveal">Hová lett a <span class="grad-text">hely</span>?</h1>
+        <p class="reveal" style="--d:.08s">A 200 MB-nál nagyobb fájlok a Letöltések, Dokumentumok, Asztal, Videók, Zene és Képek mappákban.</p></div>
+        <div class="hero-actions"><button class="btn ghost small" id="bigScan"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg><span class="btn-label">Keresés</span></button></div>
+      </div>
+      <article class="card glass reveal" style="--d:.12s"><div class="rows" id="bigList"><div class="empty-state"><b>Kattints a Keresés gombra</b></div></div></article>
+    </section>
+  </main>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="../../fx.js"></script>
+<script src="../tools.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

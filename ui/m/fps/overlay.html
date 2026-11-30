@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>GlassFPS overlay</title>
+<link rel="stylesheet" href="overlay.css">
+</head>
+<body>
+<div class="ov-wrap gone" id="ov"></div>
+<script src="ov.js"></script>
+<script>
+'use strict';
+// az overlay ablak: 4x/mp lekéri a mérést, és a tartalom méretére igazítja az ablakot
+const T = window.__TAURI__, el = document.getElementById('ov');
+let lastW = 0, lastH = 0;
+async function tick() {
+  let d;
+  try { d = await T.core.invoke('f_overlay_data'); } catch { return; }
+  const s = d.settings || {};
+  OV.render(el, d, s);
+  el.classList.toggle('gone', !!s.auto_hide && !d.app);
+  const r = el.getBoundingClientRect();
+  const w = Math.ceil(r.width) + 2, h = Math.ceil(r.height) + 2;
+  if (Math.abs(w - lastW) > 1 || Math.abs(h - lastH) > 1) {
+    lastW = w; lastH = h;
+    T.core.invoke('f_overlay_fit', { w: Math.max(w, 40), h: Math.max(h, 20) }).catch(() => {});
+  }
+}
+tick(); setInterval(tick, 250);
+</script>
+</body>
+</html>

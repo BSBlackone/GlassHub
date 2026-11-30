@@ -1,6 +1,6 @@
 [package]
 name = "glasshub"
-version = "2.4.2"
+version = "2.5.0"
 description = "GlassHub – képernyőmegosztás, telefonos webkamera, billentyűzet-megosztás és letöltéskezelő egy programban"
 edition = "2021"
 
@@ -26,6 +26,8 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 percent-encoding = "2"
 sha2 = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# GlassStatus / GlassFPS / GlassLights stb.
+sysinfo = { version = "0.33", default-features = false, features = ["system", "disk", "network", "component"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
@@ -40,7 +42,13 @@ windows-sys = { version = "0.59", features = [
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
+  "Win32_System_Performance",
+  "Win32_System_Power",
+  "Win32_System_SystemInformation",
+  "Win32_Security",
 ] }
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Foundation"] }
+winreg = "0.56"
 
 [features]
 default = ["custom-protocol"]

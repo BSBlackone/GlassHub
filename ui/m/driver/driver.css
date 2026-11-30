@@ -1,0 +1,21 @@
+/* GlassDriver */
+.upd-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--stroke-soft); }
+.gpu-card { display: flex; gap: 16px; align-items: center; }
+.gpu-card .g-logo { width: 54px; height: 54px; flex: none; border-radius: 16px; display: grid; place-items: center; font-weight: 800; font-size: 13px; letter-spacing: .5px; }
+.g-logo.nvidia { background: linear-gradient(135deg, #76b900, #3c6e00); box-shadow: 0 10px 26px -10px #76b900; }
+.g-logo.amd { background: linear-gradient(135deg, #ed1c24, #8b0a10); box-shadow: 0 10px 26px -10px #ed1c24; }
+.g-logo.intel { background: linear-gradient(135deg, #0071c5, #00427a); box-shadow: 0 10px 26px -10px #0071c5; }
+.g-logo.other { background: linear-gradient(135deg, var(--a1), var(--a2)); }
+.gpu-card .g-main { flex: 1; min-width: 0; }
+.gpu-card .g-main b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gpu-card .g-main small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+.dev-group { margin-bottom: 14px; }
+.dev-group summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--stroke-soft); font-weight: 650; transition: .25s; }
+.dev-group summary::-webkit-details-marker { display: none; }
+.dev-group summary:hover { background: rgba(255,255,255,.09); }
+.dev-group summary .chev2 { transition: transform .3s var(--ease); width: 16px; height: 16px; color: var(--muted); }
+.dev-group[open] summary .chev2 { transform: rotate(90deg); }
+.dev-group .rows { margin-top: 8px; padding-left: 8px; }
+.upd-row .main small { white-space: normal; }
+.problem-row { border-color: rgba(251,113,133,.35) !important; background: rgba(251,113,133,.08) !important; }
+.problem-row .ico { background: linear-gradient(135deg, #f43f5e, #f59e0b) !important; }

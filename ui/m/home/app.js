@@ -55,6 +55,12 @@ const IC = {
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   net: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/>',
+  status: '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
+  fps: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/>',
+  lib: '<rect x="3" y="4" width="5" height="16" rx="1.2"/><rect x="10" y="4" width="5" height="16" rx="1.2"/><path d="m17 5.2 3.8 1-3.6 13.6-3.8-1"/>',
+  lights: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3Z"/>',
+  clean: '<path d="M14 3l7 7-9 9H5v-7Z"/><path d="M3 21h8"/>',
+  driver: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 12l2 2 4-4"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
 };
 const svg = (k, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${IC[k] || IC.app}</svg>`;
 
@@ -67,6 +73,12 @@ const MODS = [
   { id: 'notes', name: 'Notes', desc: 'Közös jegyzetek élőben: meghívókóddal vagy QR-kóddal, gépen és telefonon is, formázással.', icon: 'note', c1: '#6366f1', c2: '#22d3ee' },
   { id: 'splitter', name: 'GlassSplitter', desc: 'Dalok sávokra bontása stúdióminőségben (ének, dob, basszus, gitár, zongora), hangnem és BPM, megosztás kóddal.', icon: 'split', c1: '#a855f7', c2: '#f472b6' },
   { id: 'download', name: 'GlassDownload', desc: 'Letöltéskezelő szüneteltetéssel, sebességkorláttal és ütemezéssel.', icon: 'down', c1: '#f59e0b', c2: '#fb7185' },
+  { id: 'status', name: 'GlassStatus', desc: 'A géped élőben: processzor, videokártya, memória, lemezek, hálózat, hőmérsékletek és folyamatok.', icon: 'status', c1: '#0ea5e9', c2: '#22d3ee' },
+  { id: 'fps', name: 'GlassFPS', desc: 'FPS, 1% low és képkocka-idő bármelyik játékban, átlátszó overlayjel és játékmenet-statisztikával.', icon: 'fps', c1: '#ef4444', c2: '#f59e0b', mac: 'Az FPS mérés Windowsra készült' },
+  { id: 'library', name: 'GlassLibrary', desc: 'Minden játékod egy helyen: Steam, Epic, GOG, Ubisoft, EA, Battle.net, Riot, Xbox – játékidővel.', icon: 'lib', c1: '#8b5cf6', c2: '#ec4899' },
+  { id: 'lights', name: 'GlassLights', desc: 'Minden RGB világítás egy kézben: alaplap, memória, videokártya, periféria, ventilátorok, LED szalagok.', icon: 'lights', c1: '#f472b6', c2: '#22d3ee' },
+  { id: 'cleaner', name: 'GlassCleaner', desc: 'Felesleges fájlok, gyorsítótárak és a Lomtár takarítása, automatikusan induló programok, nagy fájlok.', icon: 'clean', c1: '#10b981', c2: '#22d3ee' },
+  { id: 'driver', name: 'GlassDriver', desc: 'Driver frissítések egy kattintással a Windows Update-ből, hibás eszközök, driver mentés és visszaállítás.', icon: 'driver', c1: '#3b82f6', c2: '#a78bfa', mac: 'macOS-en a drivereket a rendszer kezeli' },
 ];
 const status = {}; // mod → { text, ok, bad }
 
