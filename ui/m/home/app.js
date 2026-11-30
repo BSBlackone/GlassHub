@@ -19,6 +19,10 @@ const api = TAURI ? (() => {
     devicesSave: data => inv('devices_save', { data }),
     wake: mac => inv('wake', { mac }),
     selfUpdate: (url, total) => inv('self_update', { url, total }),
+    openUrl: url => inv('open_url', { url }),
+    browserStatus: () => inv('browser_status'),
+    browserOpen: () => inv('browser_open'),
+    browserInstall: (url, total) => inv('browser_install', { url, total }),
     on: (ev, fn) => TAURI.event.listen(ev, e => fn(e.payload)),
   };
 })() : (() => {
@@ -30,6 +34,7 @@ const api = TAURI ? (() => {
     openFolder: async () => {}, autostartGet: async () => false, autostartSet: async () => {}, setTray: async () => {},
     devicesLoad: async () => devs, devicesSave: async d => { devs = d; },
     wake: async () => {}, selfUpdate: async () => {}, on: () => {},
+    openUrl: async u => window.open(u, '_blank'), browserStatus: async () => ({ installed: false }), browserOpen: async () => {}, browserInstall: async () => {},
   };
 })();
 
@@ -55,6 +60,7 @@ const IC = {
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   net: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
 };
 const svg = (k, cls = '') => `<svg viewBox="0 0 24 24" class="${cls}">${IC[k] || IC.app}</svg>`;
 
@@ -288,7 +294,84 @@ function readShareId() {
 addEventListener('message', e => {
   const d = e.data || {};
   if (!d.gh || e.source !== window.parent) return;
+  if (d.type === 'toast') { toast(d.text, d.kind || ''); return; }
   if (d.type === 'status' && d.mod) { status[d.mod] = { text: d.text, ok: d.ok, bad: d.bad }; renderMods(); if (d.mod === 'share') readShareId(); }
+});
+
+/* ================= GlassBrowser (külön program, innen indítható és frissíthető) ================= */
+const BR_REPO = 'BSBlackone/GlassBrowser';
+let BR = { installed: false }, brRel = null, brBusy = '';
+async function browserRelease(force) {
+  const cache = safeJSON(localStorage.getItem('gh.brrel'));
+  if (!force && cache && Date.now() - cache.t < 20 * 60 * 1000) return cache;
+  const headers = { Accept: 'application/vnd.github+json' };
+  if (S.token) headers.Authorization = 'Bearer ' + S.token.trim();
+  try {
+    const r = await fetch(`https://api.github.com/repos/${BR_REPO}/releases/latest`, { headers });
+    if (!r.ok) return cache || null;
+    const rel = await r.json();
+    const ext = IS_MAC ? /\.dmg$/i : /\.exe$/i;
+    const a = (rel.assets || []).find(x => /^glassbrowser/i.test(x.name) && ext.test(x.name) && !/blockmap/i.test(x.name));
+    const out = { t: Date.now(), tag: rel.tag_name, url: a ? a.browser_download_url : '', size: a ? a.size : 0, page: rel.html_url };
+    try { localStorage.setItem('gh.brrel', JSON.stringify(out)); } catch {}
+    return out;
+  } catch { return cache || null; }
+}
+function renderBrowser() {
+  let el = cards.browser;
+  if (!el) {
+    el = cards.browser = document.createElement('article');
+    el.className = 'card glass tilt app-card';
+    el.style.setProperty('--d', (0.12 + MODS.length * 0.06) + 's');
+    el.style.setProperty('--c1', '#2563eb'); el.style.setProperty('--c2', '#22d3ee');
+    el.dataset.id = 'browser';
+    bindTilt(el);
+    $('#appGrid').appendChild(el);
+  }
+  const upd = BR.installed && brRel && brRel.url && BR.version && newer(brRel.tag, BR.version);
+  let badge;
+  if (brBusy) badge = `<span class="badge ok"><i></i>${esc(brBusy)}</span>`;
+  else if (!BR.installed) badge = `<span class="badge off"><i></i>Nincs telepítve${brRel && brRel.tag ? ' · ' + esc(brRel.tag) + ' elérhető' : ''}</span>`;
+  else if (upd) badge = `<span class="badge ok"><i></i>Új verzió: ${esc(brRel.tag)}</span>`;
+  else badge = `<span class="badge run"><i></i>Telepítve${BR.version ? ' · v' + esc(BR.version) : ''}</span>`;
+  const canGet = brRel && brRel.url;
+  const main = !BR.installed ? (canGet ? ['install', 'down', 'Telepítés'] : ['page', 'link', 'Letöltési oldal'])
+    : ['open', 'play', 'Megnyitás'];
+  const html = `
+    <div class="app-top">
+      <div class="app-icon">${svg('globe')}</div>
+      <div class="app-name"><b>GlassBrowser</b><small>külön program</small></div>
+    </div>
+    <p class="app-desc">Gyors böngésző Glass stílusban: Brave hirdetésblokkoló, Chrome bővítmények, YouTube letöltés gomb a GlassDownloaddal.</p>
+    <div class="app-ver">${badge}</div>
+    <div class="app-actions">
+      <button class="btn run-btn" data-act="${main[0]}" ${brBusy ? 'disabled' : ''}>${svg(main[1])}<span class="btn-label">${main[2]}</span></button>
+      ${upd ? `<button class="btn ghost" data-act="install" ${brBusy ? 'disabled' : ''}>${svg('down')}<span class="btn-label">Frissítés</span></button>` : ''}
+    </div>`;
+  if (el._html === html) return;
+  el._html = html; el.innerHTML = html;
+  el.querySelectorAll('[data-act]').forEach(b => b.onclick = e => { e.stopPropagation(); browserAct(b.dataset.act); });
+}
+async function browserAct(act) {
+  if (act === 'open') { api.browserOpen().catch(e => toast(String(e), 'bad')); return; }
+  if (act === 'page') { api.openUrl(brRel?.page || `https://github.com/${BR_REPO}/releases`).catch(e => toast(String(e), 'bad')); return; }
+  if (act === 'install' && brRel?.url) {
+    brBusy = IS_MAC ? 'Letöltés a böngészőben…' : 'Letöltés…'; renderBrowser();
+    try { await api.browserInstall(brRel.url, brRel.size || 0); if (!IS_MAC) toast('A GlassBrowser telepítve és elindítva', 'ok'); }
+    catch (e) { toast('Telepítés sikertelen: ' + (e?.message || e), 'bad'); }
+    brBusy = ''; await refreshBrowser(false);
+  }
+}
+async function refreshBrowser(force) {
+  try { BR = await api.browserStatus(); } catch {}
+  renderBrowser();
+  brRel = await browserRelease(force);
+  renderBrowser();
+}
+api.on('browser-dl', p => {
+  if (!brBusy) return;
+  brBusy = p.phase === 'install' ? 'Telepítés…' : (p.total ? `Letöltés ${Math.min(100, Math.round(p.got / p.total * 100))}%` : 'Letöltés…');
+  renderBrowser();
 });
 
 /* ================= GitHub kiadás ================= */
@@ -383,8 +466,10 @@ document.addEventListener('visibilitychange', () => FX.pause(document.hidden));
   $('#stVersion').textContent = 'v' + INFO.version;
   $('#about').textContent = `GlassHub v${INFO.version} · Tauri + Rust · ${IS_MAC ? 'WebKit' : 'WebView2 ' + (navigator.userAgent.match(/Edg\/([\d.]+)/)?.[1] || navigator.userAgent.match(/Chrome\/([\d.]+)/)?.[1] || '—')}`;
   renderMods();
+  refreshBrowser(false);
   loadDevices();
   readShareId(); setInterval(readShareId, 5000);
   if (S.autoCheck) setTimeout(() => checkHub(false), 4000);
-  setInterval(() => { if (S.autoCheck) checkHub(false); }, 3 * 3600 * 1000);
+  setInterval(() => { if (S.autoCheck) checkHub(false); refreshBrowser(false); }, 3 * 3600 * 1000);
+  addEventListener('focus', () => api.browserStatus().then(b => { BR = b; renderBrowser(); }).catch(() => {}));
 })();
