@@ -128,6 +128,21 @@ pub fn d_open_item(id: u64, folder: bool) -> Result<(), String> {
     let path = it.path.clone().unwrap_or_else(|| engine::part_path(&it).display().to_string());
     open_path(&path, folder || it.status != engine::Status::Done, &it.dir)
 }
+
+/// kész letöltés átadása a GlassSplitternek (sávszétbontás): a fájlt behozzuk a splitter mappába,
+/// átváltunk a Splitter fülre, és jelezzük neki, hogy nyissa meg új projektként
+#[tauri::command]
+pub fn d_to_splitter(app: tauri::AppHandle, id: u64) -> Result<(), String> {
+    let it = mgr().item(id).ok_or("nincs ilyen elem")?;
+    if it.status != engine::Status::Done {
+        return Err("a letöltés még nem készült el".into());
+    }
+    let path = it.path.clone().ok_or("nincs fájl")?;
+    let (rel, name) = crate::splitter::stage_import(std::path::Path::new(&path))?;
+    let _ = app.emit("gh-open", serde_json::json!({ "to": "splitter" }));
+    let _ = app.emit("gh-splitter-import", serde_json::json!({ "rel": rel, "name": name }));
+    Ok(())
+}
 #[tauri::command]
 pub fn d_open_dir(path: String) -> Result<(), String> {
     let _ = std::fs::create_dir_all(&path);

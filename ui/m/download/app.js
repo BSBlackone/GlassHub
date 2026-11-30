@@ -397,15 +397,17 @@ const BTN = {
   folder: '<button class="icon-btn" data-a="folder" title="Megjelenítés mappában"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></button>',
   sched: '<button class="icon-btn" data-a="sched" title="Időzítés"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/></svg></button>',
   copy: '<button class="icon-btn" data-a="copy" title="Link másolása"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button>',
+  split: '<button class="icon-btn" data-a="split" title="Szétbontás a GlassSplitterben (ének/zene sávok)"><svg viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10"/></svg></button>',
   del: '<button class="icon-btn del" data-a="remove" title="Eltávolítás"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>',
 };
+const MEDIA_RE = /\.(mp3|wav|flac|m4a|aac|ogg|opus|wma|aiff?|mp4|mkv|webm|mov|avi|m4v)$/i;
 function actionsFor(it) {
   switch (it.status) {
     case 'downloading': case 'queued': return [BTN.pause, BTN.folder, BTN.del];
     case 'scheduled': return [BTN.start, BTN.sched, BTN.del];
     case 'paused': return [BTN.resume, BTN.sched, BTN.folder, BTN.del];
     case 'error': return [BTN.retry, BTN.copy, BTN.del];
-    case 'done': return [BTN.open, BTN.folder, BTN.del];
+    case 'done': return MEDIA_RE.test(it.name || '') ? [BTN.open, BTN.split, BTN.folder, BTN.del] : [BTN.open, BTN.folder, BTN.del];
   }
   return [BTN.del];
 }
@@ -508,6 +510,7 @@ async function action(a, id) {
       case 'resume': await api.call('resume', { id }); break;
       case 'open': await api.call('open_item', { id, folder: false }); break;
       case 'folder': await api.call('open_item', { id, folder: true }); break;
+      case 'split': await api.call('to_splitter', { id }).then(() => toast('Átküldve a GlassSplitterbe', 'ok')).catch(e => toast(String(e), 'bad')); break;
       case 'copy': await navigator.clipboard.writeText(it.url).then(() => toast('Link másolva', 'ok')); break;
       case 'sched': openSchedModal(it); break;
       case 'remove':

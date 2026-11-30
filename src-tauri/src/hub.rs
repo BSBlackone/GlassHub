@@ -308,6 +308,21 @@ fn is_youtube(u: &str) -> bool {
 /// glasshub://download?url=…&q=1080  ·  glasshub://open
 pub fn handle_link(app: &tauri::AppHandle, link: &str) {
     let Some(rest) = link.strip_prefix("glasshub://") else { return };
+    // ugyanaz a link rövid időn belül kétszer (Windowson a single-instance ÉS a deep-link
+    // bővítmény is átadhatja ugyanazt) → csak egyszer dolgozzuk fel, különben duplán indul a letöltés
+    {
+        use std::sync::Mutex;
+        use std::time::Instant;
+        static LAST: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+        let mut g = LAST.lock().unwrap();
+        if let Some((prev, t)) = g.as_ref() {
+            if prev == link && t.elapsed() < std::time::Duration::from_secs(3) {
+                log::info!("glasshub link: duplikátum kihagyva");
+                return;
+            }
+        }
+        *g = Some((link.to_string(), Instant::now()));
+    }
     let (action, query) = rest.split_once('?').unwrap_or((rest, ""));
     let action = action.trim_end_matches('/');
     log::info!("glasshub link: {action}");
