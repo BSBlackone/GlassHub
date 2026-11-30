@@ -1,10 +1,15 @@
-# GlassHub fordítása Windowsra és macOS-re. Csak letölthető build-et készít (Actions → a futás → Artifacts),
-# kiadást (Release) nem hoz létre: azt kézzel kell feltölteni.
+# GlassHub fordítása Windowsra és macOS-re. Letölthető build-et készít (Actions → a futás → Artifacts),
+# és workflow_dispatch + release=true esetén GitHub Release-t is létrehoz (Windows exe + Mac dmg/zip).
 name: build
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Kiadás létrehozása a tauri.conf.json verziójával (vX.Y.Z)"
+        type: boolean
+        default: false
 env:
   # az opus (audiopus_sys) régi CMakeLists-je miatt kell a CMake 4-hez
   CMAKE_POLICY_VERSION_MINIMUM: "3.5"
@@ -54,3 +59,30 @@ jobs:
         with:
           name: GlassHub-macos
           path: out/*
+
+  release:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: Verzió és fájlok elnevezése
+        id: v
+        run: |
+          VER=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          mkdir out
+          cp art/GlassHub-windows/GlassHub.exe "out/GlassHub-${VER}.exe"
+          cp art/GlassHub-macos/GlassHub-mac.dmg "out/GlassHub-${VER}-mac.dmg"
+          cp art/GlassHub-macos/GlassHub-mac.zip "out/GlassHub-${VER}-mac.zip"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.v.outputs.version }}
+          name: GlassHub ${{ steps.v.outputs.version }}
+          make_latest: true
+          files: out/*
