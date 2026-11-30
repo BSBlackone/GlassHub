@@ -12,7 +12,7 @@
 .hub-bar > * { pointer-events: auto; }
 .hub-bar .bar-fill { flex: 1; align-self: stretch; }
 body.fs .hub-bar { display: none; }
-.hub-logo .logo-pulse { animation: tilepulse 2.6s var(--ease) infinite; transform-origin: 16.5px 16.5px; }
+.hub-logo .logo-pulse { animation: tilepulse 2.6s var(--ease) 3; transform-origin: 16.5px 16.5px; }
 @keyframes tilepulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.8); } }
 
 .mod-tabs { -webkit-app-region: no-drag; position: relative; display: flex; gap: 2px; padding: 4px; margin-left: 6px; border-radius: 14px; background: rgba(255,255,255,.055); border: 1px solid var(--stroke-soft); backdrop-filter: blur(16px) saturate(160%); }
@@ -32,3 +32,7 @@ body.fs .hub-bar { display: none; }
 @media (max-width: 1100px) { .mod-tab span { display: none; } .mod-tab { padding: 0 9px; } }
 @media (max-width: 1000px) { .mod-tab { padding: 0 7px; } .mod-tab svg { width: 15px; height: 15px; } }
 .mod-tab .dot.upd { background: var(--a2); box-shadow: 0 0 8px var(--a2); }
+
+/* takarékos: a keret háttere álló (a részek takarják), a rejtett fülek nem rajzolnak (display:none) */
+.shell-body .aurora .blob { animation: none; }
+.frames iframe.off { display: none; }

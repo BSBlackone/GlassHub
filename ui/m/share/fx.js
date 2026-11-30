@@ -1,7 +1,7 @@
 // Vizuális effektek: részecskék, kurzor-fény, 3D döntés, hullám-kattintás
 'use strict';
 window.FX = (() => {
-  const state = { particles: true, tilt: true, paused: false };
+  const state = { particles: true, tilt: true, paused: false, idle: false };
   const canvas = document.getElementById('particles');
   const ctx = canvas.getContext('2d');
   let W = 0, H = 0, dpr = 1, pts = [];
@@ -13,7 +13,7 @@ window.FX = (() => {
     H = canvas.height = innerHeight * dpr;
     canvas.style.width = innerWidth + 'px';
     canvas.style.height = innerHeight + 'px';
-    const n = Math.round((innerWidth * innerHeight) / 16000);
+    const n = Math.round((innerWidth * innerHeight) / 22000);
     pts = Array.from({ length: n }, () => ({
       x: Math.random() * W, y: Math.random() * H,
       vx: (Math.random() - .5) * .25 * dpr, vy: (Math.random() - .5) * .25 * dpr,
@@ -21,9 +21,15 @@ window.FX = (() => {
     }));
   }
 
-  function frame() {
+  // a rajzolás csak akkor fut, ha látszik és nem tétlen (szüneteltetve egyáltalán nem ébreszti a gépet), ~30 kép/mp
+  let running = false, lastT = 0;
+  const idleStop = () => state.paused || state.idle || !state.particles;
+  function kick() { if (!running && !idleStop()) { running = true; requestAnimationFrame(frame); } }
+  function frame(t) {
+    if (idleStop()) { running = false; return; }
     requestAnimationFrame(frame);
-    if (!state.particles || state.paused) return;
+    if (t - lastT < 32) return;
+    lastT = t;
     ctx.clearRect(0, 0, W, H);
     const md = 140 * dpr, ld = 110 * dpr;
     for (const p of pts) {
@@ -78,12 +84,35 @@ window.FX = (() => {
   document.addEventListener('input', e => { if (e.target.type === 'range') fillRange(e.target); });
 
   addEventListener('resize', resize);
-  resize(); frame();
+  resize(); kick();
+
+  // Takarékos mód: 6 mp tétlenség után (vagy ha az ablak nincs előtérben) a díszítő animációk
+  // (részecskék, forgó kártyakeret, színátmenetek, pulzáló pontok) megállnak; mozdulatra azonnal folytatódnak.
+  // A háttér "aurora" foltjai állók: az elmosott, mozgó réteg folyamatosan terhelte a videokártyát.
+  const st = document.createElement('style');
+  st.textContent = '.aurora .blob{animation:none!important}' +
+    'html.gh-idle .card::before,html.gh-idle .btn.primary,html.gh-idle .grad-text,html.gh-idle .logo-wave,html.gh-idle .logo-pulse,' +
+    'html.gh-idle .radar span,html.gh-idle .server-pill i,html.gh-idle .ring-avatar span,html.gh-idle .ub-icon svg,html.gh-idle .now-pill i,' +
+    'html.gh-idle .live-badge i,html.gh-idle .dot,html.gh-idle .skeleton,html.gh-idle .vb-peer .dot,html.gh-idle .tile.connecting .mini' +
+    '{animation-play-state:paused!important}';
+  document.head.appendChild(st);
+  let idleT = null;
+  function setIdle(on) {
+    if (state.idle === on) return;
+    state.idle = on;
+    document.documentElement.classList.toggle('gh-idle', on);
+    kick();
+  }
+  function poke() { setIdle(false); clearTimeout(idleT); idleT = setTimeout(() => setIdle(true), 6000); }
+  for (const ev of ['mousemove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, poke, { passive: true, capture: true });
+  addEventListener('blur', () => { clearTimeout(idleT); idleT = setTimeout(() => setIdle(true), 1500); });
+  addEventListener('focus', poke);
+  poke();
 
   return {
-    setParticles(on) { state.particles = on; if (!on) ctx.clearRect(0, 0, W, H); document.body.classList.toggle('no-fx', !on); },
+    setParticles(on) { state.particles = on; if (!on) ctx.clearRect(0, 0, W, H); document.body.classList.toggle('no-fx', !on); kick(); },
     setTilt(on) { state.tilt = on; },
-    pause(p) { state.paused = p; },
+    pause(p) { state.paused = p; kick(); },
     fillRange,
   };
 })();
