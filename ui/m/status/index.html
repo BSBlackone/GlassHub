@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>GlassStatus</title>
+<link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../embed.css">
+<script src="../../embed.js" data-mod="status" data-pre="st_"></script>
+<link rel="stylesheet" href="../tools.css">
+<link rel="stylesheet" href="status.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+</div>
+<canvas id="particles" aria-hidden="true"></canvas>
+<div class="noise" aria-hidden="true"></div>
+
+<header class="titlebar" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
+    <div class="logo"><svg viewBox="0 0 24 24"><path class="logo-wave" d="M3 12h4l2-6 4 12 2-6h6"/></svg></div>
+    <span data-tauri-drag-region>Glass<b>Status</b></span>
+  </div>
+  <div class="server-pill" id="pill" title=""><i></i><span>Mérés…</span></div>
+</header>
+
+<div class="shell">
+  <nav class="sidebar glass">
+    <button class="nav-btn active" data-view="overview" title="Áttekintés"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Áttekintés</span></button>
+    <button class="nav-btn" data-view="procs" title="Folyamatok"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9h10M7 13h10M7 17h6"/></svg><span>Folyamatok</span></button>
+    <button class="nav-btn" data-view="system" title="Rendszer"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg><span>Rendszer</span></button>
+    <div class="nav-indicator"></div>
+  </nav>
+
+  <main class="views">
+    <section class="view active" id="view-overview">
+      <div class="hero-row">
+        <div class="hero"><h1 class="reveal">A géped <span class="grad-text">élőben</span>.</h1>
+        <p class="reveal" style="--d:.08s">Processzor, videokártya, memória, lemezek, hálózat és hőmérsékletek – másodpercenként frissítve.</p></div>
+        <div class="hero-actions reveal" style="--d:.12s"><span class="tag" id="uptimeTag">Bekapcsolva: —</span><span class="tag" id="pingTag">Ping: —</span></div>
+      </div>
+      <div class="gauges">
+        <article class="card glass gauge-card reveal" style="--d:.1s"><div class="ring" id="gCpu"></div><div class="g-title">Processzor</div><div class="g-sub" id="gCpuSub">—</div></article>
+        <article class="card glass gauge-card reveal" style="--d:.14s"><div class="ring" id="gGpu"></div><div class="g-title">Videokártya</div><div class="g-sub" id="gGpuSub">—</div></article>
+        <article class="card glass gauge-card reveal" style="--d:.18s"><div class="ring" id="gRam"></div><div class="g-title">Memória</div><div class="g-sub" id="gRamSub">—</div></article>
+        <article class="card glass gauge-card reveal" style="--d:.22s"><div class="ring" id="gDisk"></div><div class="g-title">Rendszerlemez</div><div class="g-sub" id="gDiskSub">—</div></article>
+      </div>
+      <div class="grid2">
+        <article class="card glass reveal" style="--d:.26s">
+          <div class="card-head"><h3>Processzor</h3><span class="sub num" id="cpuHead">—</span></div>
+          <div class="cores" id="cores"></div>
+          <canvas class="spark" id="spCpu"></canvas>
+          <div class="kv"><div class="stat"><small>Terhelés</small><b id="cpuUse">—</b></div><div class="stat"><small>Órajel</small><b id="cpuFreq">—</b></div><div class="stat"><small>Hőmérséklet</small><b id="cpuTemp">—</b></div></div>
+        </article>
+        <div class="stack" id="gpuCards"></div>
+        <article class="card glass reveal" style="--d:.3s">
+          <div class="card-head"><h3>Memória</h3><span class="sub num" id="memHead">—</span></div>
+          <div class="bar" id="memBar"><i></i></div>
+          <canvas class="spark" id="spMem"></canvas>
+          <div class="kv"><div class="stat"><small>Használt</small><b id="memUsed">—</b></div><div class="stat"><small>Szabad</small><b id="memFree">—</b></div><div class="stat"><small>Lapozófájl</small><b id="memSwap">—</b></div></div>
+        </article>
+        <article class="card glass reveal" style="--d:.34s">
+          <div class="card-head"><h3>Hálózat</h3><span class="sub num" id="netHead">—</span></div>
+          <canvas class="spark" id="spNet"></canvas>
+          <div class="kv"><div class="stat"><small>Letöltés</small><b id="netRx">—</b></div><div class="stat"><small>Feltöltés</small><b id="netTx">—</b></div><div class="stat"><small>IP cím</small><b id="netIp">—</b></div></div>
+        </article>
+        <article class="card glass reveal" style="--d:.38s">
+          <div class="card-head"><h3>Lemezek</h3><span class="sub" id="diskHead"></span></div>
+          <div class="rows" id="disks"></div>
+        </article>
+        <article class="card glass reveal" style="--d:.42s">
+          <div class="card-head"><h3>Hőmérsékletek</h3><span class="sub" id="tempHead"></span></div>
+          <div class="rows" id="temps"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="view" id="view-procs">
+      <div class="hero-row">
+        <div class="hero small"><h1 class="reveal">Mi <span class="grad-text">dolgoztatja</span> a gépet?</h1>
+        <p class="reveal" style="--d:.08s">A legtöbb processzoridőt használó programok. Egy kattintással leállíthatod, ami lefagyott.</p></div>
+        <div class="hero-actions"><button class="btn ghost small" id="taskmgr"><svg viewBox="0 0 24 24"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span class="win-only">Feladatkezelő</span><span class="mac-only">Tevékenységfigyelő</span></button></div>
+      </div>
+      <article class="card glass reveal" style="--d:.12s">
+        <table class="tbl"><thead><tr><th>Program</th><th class="r">CPU</th><th class="r">Memória</th><th class="r">PID</th><th></th></tr></thead><tbody id="procs"></tbody></table>
+      </article>
+    </section>
+
+    <section class="view" id="view-system">
+      <div class="hero small"><h1 class="reveal">A <span class="grad-text">géped</span> adatai.</h1>
+      <p class="reveal" style="--d:.08s">Hardver és szoftver egy helyen – jól jön, ha segítséget kérsz vagy alkatrészt vennél.</p></div>
+      <div class="grid2">
+        <article class="card glass reveal" style="--d:.1s"><div class="card-head"><h3>Hardver</h3><button class="icon-btn" id="copyInfo" title="Másolás a vágólapra"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div><div class="rows" id="hw"></div></article>
+        <article class="card glass reveal" style="--d:.14s"><div class="card-head"><h3>Rendszer</h3></div><div class="rows" id="swInfo"></div></article>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="../../fx.js"></script>
+<script src="../tools.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>GlassDriver</title>
+<link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../embed.css">
+<script src="../../embed.js" data-mod="driver" data-pre="dr_"></script>
+<link rel="stylesheet" href="../tools.css">
+<link rel="stylesheet" href="driver.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+</div>
+<canvas id="particles" aria-hidden="true"></canvas>
+<div class="noise" aria-hidden="true"></div>
+
+<header class="titlebar" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
+    <div class="logo"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path class="logo-wave" d="M9 12l2 2 4-4"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg></div>
+    <span data-tauri-drag-region>Glass<b>Driver</b></span>
+  </div>
+  <div class="server-pill" id="pill" title=""><i></i><span>Driverek</span></div>
+</header>
+
+<div class="shell">
+  <nav class="sidebar glass">
+    <button class="nav-btn active" data-view="updates" title="Frissítések"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg><span>Frissítések</span></button>
+    <button class="nav-btn" data-view="devices" title="Eszközök"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg><span>Eszközök</span></button>
+    <button class="nav-btn" data-view="backup" title="Mentés"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span>Mentés</span></button>
+    <div class="nav-indicator"></div>
+  </nav>
+
+  <main class="views">
+    <section class="view active" id="view-updates">
+      <div class="hero-row">
+        <div class="hero"><h1 class="reveal">Naprakész driverek, <span class="grad-text">gond nélkül</span>.</h1>
+        <p class="reveal" style="--d:.08s">Hivatalos, aláírt driverek közvetlenül a Microsofttól és a gyártóktól – ugyanazok, mint a Windows Update választható frissítései, csak egy kattintással.</p></div>
+        <div class="hero-actions reveal" style="--d:.12s"><button class="btn primary" id="checkBtn"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg><span class="btn-label">Frissítések keresése</span></button></div>
+      </div>
+      <div class="grid2" id="gpuRow" style="margin-bottom:18px"></div>
+      <article class="card glass notice reveal hidden" id="progCard"><div class="n-ico"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
+        <div class="n-text"><b id="progTitle">Telepítés…</b><p id="progText"></p><div class="progress" id="progBar"><i></i></div></div></article>
+      <article class="card glass reveal" style="--d:.16s">
+        <div class="card-head"><h3>Elérhető driver frissítések</h3><span class="sub" id="updSub">Még nem kerestél</span></div>
+        <div class="rows" id="updList"><div class="empty-state"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg><b>Keress frissítéseket</b>A keresés fél–két percig tarthat.</div></div>
+        <div class="upd-foot hidden" id="updFoot">
+          <label class="switch"><input type="checkbox" id="restorePt" checked><span class="track"><span class="knob"></span></span><span class="sw-label">Visszaállítási pont készítése előtte</span></label>
+          <button class="btn primary" id="installBtn"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span class="btn-label">Kiválasztottak telepítése</span></button>
+        </div>
+      </article>
+    </section>
+
+    <section class="view" id="view-devices">
+      <div class="hero-row">
+        <div class="hero small"><h1 class="reveal">Minden <span class="grad-text">eszközöd</span>.</h1>
+        <p class="reveal" style="--d:.08s">A telepített driverek verzióval és dátummal. A hibás vagy driver nélküli eszközök legfelül.</p></div>
+        <div class="hero-actions"><button class="btn ghost small win-only" id="devmgmt"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>Eszközkezelő</button><button class="btn ghost small" id="reloadDev"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg><span class="btn-label">Frissítés</span></button></div>
+      </div>
+      <div id="problems"></div>
+      <div class="toolbar"><div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="devQ" placeholder="Keresés eszköz, gyártó vagy verzió szerint…" spellcheck="false"></div><button class="chip-btn" id="oldOnly">Csak a régiek (3+ év)</button></div>
+      <div id="devList"><div class="empty-state"><div class="progress indet" style="max-width:260px;margin:0 auto 12px"><i></i></div>Driverek beolvasása…</div></div>
+    </section>
+
+    <section class="view" id="view-backup">
+      <div class="hero small"><h1 class="reveal">Biztonsági <span class="grad-text">mentés</span>.</h1>
+      <p class="reveal" style="--d:.08s">Mentsd el az összes telepített drivert egy mappába – újratelepítés után egy kattintással visszaállítható.</p></div>
+      <div class="grid2">
+        <article class="card glass reveal" style="--d:.1s"><div class="card-head"><h3>Driverek mentése</h3></div>
+          <div class="field"><label>Ide menti</label><div style="display:flex;gap:8px"><input id="bkDir" spellcheck="false"><button class="icon-btn" id="bkPick" title="Tallózás"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></button></div></div>
+          <p class="hint">Dátummal ellátott almappába kerül. Rendszergazdai jóváhagyást kér.</p>
+          <button class="btn primary" id="bkBtn" style="margin-top:14px"><span class="btn-label">Mentés most</span></button></article>
+        <article class="card glass reveal" style="--d:.14s"><div class="card-head"><h3>Visszaállítás</h3></div>
+          <p class="hint" style="margin-top:0">Válaszd ki egy korábbi mentés mappáját – a GlassDriver minden benne lévő drivert telepít.</p>
+          <button class="btn ghost" id="rsBtn" style="margin-top:14px"><span class="btn-label">Mappa kiválasztása és visszaállítás</span></button>
+          <div class="line-sep"></div>
+          <button class="btn ghost small win-only" id="rstrui"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></svg>Rendszer-visszaállítás megnyitása</button></article>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="../../fx.js"></script>
+<script src="../tools.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

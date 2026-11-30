@@ -12,8 +12,14 @@ const MODS = [
   { id: 'notes', name: 'Notes', src: 'm/notes/index.html', icon: '<path d="M6 3h9l4 4v14H6Z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>' },
   { id: 'splitter', name: 'Splitter', src: 'm/splitter/index.html', icon: '<path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10"/>' },
   { id: 'download', name: 'Download', src: 'm/download/index.html', icon: '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>' },
+  { id: 'status', name: 'Status', src: 'm/status/index.html', icon: '<path d="M3 12h4l2-6 4 12 2-6h6"/>' },
+  { id: 'fps', name: 'FPS', src: 'm/fps/index.html', icon: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/>' },
+  { id: 'library', name: 'Library', src: 'm/library/index.html', icon: '<rect x="3" y="4" width="5" height="16" rx="1.2"/><rect x="10" y="4" width="5" height="16" rx="1.2"/><path d="m17 5.2 3.8 1-3.6 13.6-3.8-1"/>' },
+  { id: 'lights', name: 'Lights', src: 'm/lights/index.html', icon: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3Z"/>' },
+  { id: 'cleaner', name: 'Cleaner', src: 'm/cleaner/index.html', icon: '<path d="M14 3l7 7-9 9H5v-7Z"/><path d="M3 21h8"/>' },
+  { id: 'driver', name: 'Driver', src: 'm/driver/index.html', icon: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 12l2 2 4-4"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>' },
 ];
-const FULL = { home: 'Kezdőlap', share: 'GlassShare', cam: 'GlassCam', key: 'GlassKey', download: 'GlassDownload', notes: 'GlassHub Notes', splitter: 'GlassSplitter' };
+const FULL = { home: 'Kezdőlap', share: 'GlassShare', cam: 'GlassCam', key: 'GlassKey', download: 'GlassDownload', notes: 'GlassHub Notes', splitter: 'GlassSplitter', status: 'GlassStatus', fps: 'GlassFPS', library: 'GlassLibrary', lights: 'GlassLights', cleaner: 'GlassCleaner', driver: 'GlassDriver' };
 const frames = {}, tabs = {}, pills = {};
 let active = null;
 
@@ -53,6 +59,8 @@ function show(id) {
   for (const k in frames) frames[k].classList.toggle('active', k === id);
   for (const k in tabs) tabs[k].classList.toggle('active', k === id);
   moveGlow();
+  // keskeny ablakban csak az aktív fül felirata látszik: a szélesség változik, a jelölő utána igazodik
+  requestAnimationFrame(moveGlow); setTimeout(moveGlow, 320);
   if (prev && prev !== id) send(prev, { type: 'active', on: false });
   send(id, { type: 'active', on: true });
   renderPill();
@@ -104,8 +112,8 @@ document.querySelectorAll('[data-win]').forEach(b => b.onclick = () => {
   ({ min: () => w.minimize(), max: () => w.toggleMaximize(), close: () => w.close() })[b.dataset.win]();
 });
 document.addEventListener('visibilitychange', () => { if (active) send(active, { type: 'active', on: !document.hidden }); });
-// Ctrl+1..7: gyors váltás
-addEventListener('keydown', e => { if (e.ctrlKey && !e.shiftKey && /^[1-7]$/.test(e.key)) { show(MODS[+e.key - 1].id); e.preventDefault(); } });
+// Ctrl+1..9: gyors váltás
+addEventListener('keydown', e => { if (e.ctrlKey && !e.shiftKey && /^[1-9]$/.test(e.key) && MODS[+e.key - 1]) { show(MODS[+e.key - 1].id); e.preventDefault(); } });
 
 /* ---------- események a Rust oldalról (glasshub:// linkek, pl. a GlassBrowser YouTube letöltés gombja) ---------- */
 if (TAURI && TAURI.event) {

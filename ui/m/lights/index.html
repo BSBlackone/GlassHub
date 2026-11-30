@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>GlassLights</title>
+<link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../embed.css">
+<script src="../../embed.js" data-mod="lights" data-pre="rgb_"></script>
+<link rel="stylesheet" href="../tools.css">
+<link rel="stylesheet" href="lights.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+</div>
+<canvas id="particles" aria-hidden="true"></canvas>
+<div class="noise" aria-hidden="true"></div>
+
+<header class="titlebar" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path class="logo-wave" d="M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3Z"/></svg></div>
+    <span data-tauri-drag-region>Glass<b>Lights</b></span>
+  </div>
+  <div class="server-pill" id="pill" title=""><i></i><span>Nincs kapcsolat</span></div>
+</header>
+
+<div class="shell">
+  <nav class="sidebar glass">
+    <button class="nav-btn active" data-view="fx" title="Világítás"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3Z"/></svg><span>Világítás</span></button>
+    <button class="nav-btn" data-view="devices" title="Eszközök"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 11h.01M10 11h.01M14 11h.01M18 11h.01M7 14h10"/></svg><span>Eszközök</span></button>
+    <button class="nav-btn" data-view="settings" title="Beállítások"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>Beállítások</span></button>
+    <div class="nav-indicator"></div>
+  </nav>
+
+  <main class="views">
+    <section class="view active" id="view-fx">
+      <div class="hero-row">
+        <div class="hero"><h1 class="reveal">Minden fény, <span class="grad-text">egy kézben</span>.</h1>
+        <p class="reveal" style="--d:.08s">Alaplap, memória, videokártya, billentyűzet, egér, ventilátorok, LED szalagok – gyártótól függetlenül, egyszerre.</p></div>
+        <div class="hero-actions reveal" style="--d:.12s"><span class="tag" id="devCount">0 eszköz</span></div>
+      </div>
+
+      <article class="card glass notice reveal hidden" id="setupInstall"><div class="n-ico"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
+        <div class="n-text"><b>Első lépés: az RGB motor letöltése</b><p>A GlassLights az ingyenes, nyílt forrású OpenRGB motorral beszél az eszközökkel (több mint 2000 támogatott RGB eszköz: ASUS Aura, MSI Mystic Light, Gigabyte RGB Fusion, ASRock, Corsair, Razer, Logitech, SteelSeries, HyperX, NZXT, Lian Li, Cooler Master, G.Skill, Kingston Fury, Philips Hue, Nanoleaf és még sok más). Nem kell mellé a gyártók saját programja – sőt, azokat érdemes bezárni, mert ütköznek.</p><div class="progress hidden" id="orgbProg"><i></i></div></div>
+        <div class="n-act"><button class="btn primary" id="installBtn"><span class="btn-label">Letöltés (≈25 MB)</span></button><button class="btn ghost small" id="devSite">Támogatott eszközök</button></div></article>
+
+      <article class="card glass notice reveal hidden" id="setupStart"><div class="n-ico"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></div>
+        <div class="n-text"><b>Indítsd el az RGB motort</b><p>Az alaplap és a memória világításához rendszergazdai jog kell (SMBus hozzáférés). Billentyűzetek, egerek, videokártyák és USB eszközök enélkül is mennek. Tipp: a Beállításokban kérheted, hogy a gép indulásakor jóváhagyás nélkül induljon.</p></div>
+        <div class="n-act"><button class="btn primary" id="startAdmin"><span class="btn-label">Indítás rendszergazdaként</span></button><button class="btn ghost" id="startUser"><span class="btn-label">Indítás normál módban</span></button></div></article>
+
+      <article class="card glass notice reveal hidden" id="setupScan"><div class="n-ico"><div class="spin" style="width:26px;height:26px"></div></div>
+        <div class="n-text"><b>Eszközök keresése…</b><p>Az első keresés 10–30 másodperc. Ha nem talál semmit: zárd be a gyártói RGB programokat (Armoury Crate, iCUE, Mystic Light, Synapse…), és indítsd rendszergazdaként.</p></div>
+        <div class="n-act"><button class="btn ghost" id="rescan"><span class="btn-label">Újra</span></button></div></article>
+
+      <article class="card glass reveal preview-card" style="--d:.14s">
+        <canvas id="ledPreview" class="led-preview"></canvas>
+        <div class="pv-ctrl">
+          <div class="field"><label>Fényerő <output id="brOut"></output></label><input type="range" id="bright" min="0" max="100" step="1"></div>
+          <div class="field" id="speedField"><label>Sebesség <output id="spOut"></output></label><input type="range" id="speed" min="1" max="10" step="1"></div>
+          <div class="colors" id="colorsField"><div><label class="label">1. szín</label><input type="color" id="c1"></div><div id="c2Wrap"><label class="label">2. szín</label><input type="color" id="c2"></div>
+            <div class="swatches" id="swatches"></div></div>
+          <div class="field hidden" id="tempField"><label>Mi alapján</label><div class="segmented" id="tempSrc"><button data-v="cpu">CPU hő</button><button data-v="gpu">GPU hő</button><button data-v="load">CPU terhelés</button></div></div>
+        </div>
+      </article>
+      <div class="group-title" style="margin-top:22px"><span>Effektek</span></div>
+      <div class="tiles" id="effects"></div>
+      <div class="group-title" style="margin-top:22px"><span>OpenRGB profilok</span></div>
+      <div class="chips" id="profiles"><span class="muted" style="font-size:13px">Az OpenRGB-ben mentett profilok itt jelennek meg.</span></div>
+    </section>
+
+    <section class="view" id="view-devices">
+      <div class="hero-row">
+        <div class="hero small"><h1 class="reveal">Az RGB <span class="grad-text">eszközeid</span>.</h1>
+        <p class="reveal" style="--d:.08s">Kapcsold ki, amit nem akarsz vezérelni, adj neki saját színt, vagy használd az eszköz beépített (hardveres) effektjét, ami GlassHub nélkül is megmarad.</p></div>
+        <div class="hero-actions"><button class="btn ghost small" id="refreshDev"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg><span class="btn-label">Újrakeresés</span></button></div>
+      </div>
+      <div class="rows" id="devList"></div>
+    </section>
+
+    <section class="view" id="view-settings">
+      <div class="hero small"><h1 class="reveal">Beállítások</h1></div>
+      <div class="grid2">
+        <article class="card glass reveal" style="--d:.1s"><div class="card-head"><h3>Indítás</h3></div>
+          <label class="switch"><input type="checkbox" id="autoApply"><span class="track"><span class="knob"></span></span><span class="sw-label">A GlassHub indulásakor az utolsó effekt visszaáll</span></label>
+          <label class="switch win-only"><input type="checkbox" id="autoTask"><span class="track"><span class="knob"></span></span><span class="sw-label">RGB motor indítása bejelentkezéskor rendszergazdaként (jóváhagyás nélkül)</span></label>
+          <p class="hint">A második opció egy Windows ütemezett feladatot hoz létre (egyszer kér jóváhagyást), így az alaplap és a memória világítása is minden indításkor működik.</p>
+        </article>
+        <article class="card glass reveal" style="--d:.14s"><div class="card-head"><h3>RGB motor (OpenRGB)</h3><span class="tag" id="orgbState">—</span></div>
+          <div class="field"><label>Kiszolgáló (másik gépen futó OpenRGB-hez)</label><div style="display:flex;gap:8px"><input id="host" spellcheck="false" placeholder="127.0.0.1"><input id="port" spellcheck="false" style="max-width:100px" placeholder="6742"></div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" id="saveHost">Kapcsolódás</button><button class="btn ghost small" id="devSite2">Támogatott eszközök</button></div>
+          <p class="hint" id="exePath"></p>
+        </article>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="../../fx.js"></script>
+<script src="../tools.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

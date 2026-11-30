@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>GlassLibrary</title>
+<link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../embed.css">
+<script src="../../embed.js" data-mod="library" data-pre="l_"></script>
+<link rel="stylesheet" href="../tools.css">
+<link rel="stylesheet" href="library.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+</div>
+<canvas id="particles" aria-hidden="true"></canvas>
+<div class="noise" aria-hidden="true"></div>
+
+<header class="titlebar" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
+    <div class="logo"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="1.2"/><rect x="10" y="4" width="5" height="16" rx="1.2"/><path class="logo-wave" d="m17 5.2 3.8 1-3.6 13.6-3.8-1"/></svg></div>
+    <span data-tauri-drag-region>Glass<b>Library</b></span>
+  </div>
+  <div class="server-pill" id="pill" title=""><i></i><span>Könyvtár</span></div>
+</header>
+
+<div class="shell">
+  <nav class="sidebar glass">
+    <button class="nav-btn active" data-view="lib" title="Könyvtár"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="1.2"/><rect x="10" y="4" width="5" height="16" rx="1.2"/><path d="m17 5.2 3.8 1-3.6 13.6-3.8-1"/></svg><span>Könyvtár</span></button>
+    <button class="nav-btn" data-view="stats" title="Statisztika"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="1"/><rect x="12" y="8" width="3" height="10" rx="1"/><rect x="17" y="5" width="3" height="13" rx="1"/></svg><span>Statisztika</span></button>
+    <div class="nav-indicator"></div>
+  </nav>
+
+  <main class="views">
+    <section class="view active" id="view-lib">
+      <div class="hero-row">
+        <div class="hero"><h1 class="reveal">Minden játékod <span class="grad-text">egy helyen</span>.</h1>
+        <p class="reveal" style="--d:.08s" id="libSub">Steam, Epic, GOG, Ubisoft, EA, Battle.net, Riot, Xbox és a saját programjaid.</p></div>
+        <div class="hero-actions reveal" style="--d:.12s">
+          <button class="btn ghost" id="rescan"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg><span class="btn-label">Újrakeresés</span></button>
+          <button class="btn primary" id="addBtn"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span class="btn-label">Hozzáadás</span></button>
+        </div>
+      </div>
+      <div class="continue reveal hidden" style="--d:.14s" id="continueWrap">
+        <div class="group-title"><span>Folytatás</span></div>
+        <div class="cont-row" id="continueRow"></div>
+      </div>
+      <div class="toolbar reveal" style="--d:.16s">
+        <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Keresés a játékok között…" spellcheck="false"></div>
+        <select class="sel" id="sort"><option value="last">Legutóbb játszott</option><option value="name">Név szerint</option><option value="play">Játékidő</option><option value="size">Méret</option></select>
+        <button class="chip-btn" id="favOnly" title="Csak a kedvencek">★ Kedvencek</button>
+      </div>
+      <div class="chips reveal" style="--d:.18s;margin:0 6px 18px" id="plats"></div>
+      <div class="games" id="games"></div>
+      <div class="empty-state hidden" id="noGames"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg><b>Nem találtam játékot</b>Telepíts egy játékot, vagy add hozzá kézzel a Hozzáadás gombbal.</div>
+    </section>
+
+    <section class="view" id="view-stats">
+      <div class="hero small"><h1 class="reveal">Mennyit <span class="grad-text">játszol</span>?</h1>
+      <p class="reveal" style="--d:.08s">A GlassHub méri, mennyi ideig fut egy játék (a Steam saját mérését is beleszámolja).</p></div>
+      <div class="gauges">
+        <article class="card glass gauge-card reveal" style="--d:.1s"><div class="big-num" id="stCount">0</div><div class="g-title">Telepített játék</div></article>
+        <article class="card glass gauge-card reveal" style="--d:.14s"><div class="big-num" id="stHours">0</div><div class="g-title">Óra játék összesen</div></article>
+        <article class="card glass gauge-card reveal" style="--d:.18s"><div class="big-num" id="stSize">0</div><div class="g-title">Foglalt hely</div></article>
+      </div>
+      <article class="card glass reveal" style="--d:.22s"><div class="card-head"><h3>Legtöbbet játszott</h3></div><div class="rows" id="topPlayed"></div></article>
+    </section>
+  </main>
+</div>
+<div class="modal hidden" id="gameModal">
+  <div class="modal-card glass wide game-modal">
+    <div class="gm-cover" id="gmCover"></div>
+    <div class="gm-body">
+      <div class="modal-head"><h3 id="gmName"></h3><button class="icon-btn" data-close title="Bezárás"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="gm-tags" id="gmTags"></div>
+      <div class="kv" id="gmKv"></div>
+      <div class="gm-actions">
+        <button class="btn primary big" id="gmPlay"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span class="btn-label">Játék</span></button>
+        <button class="btn ghost win-only" id="gmPlayFps" title="Indítás az FPS overlayjel"><svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/></svg><span class="btn-label">Játék + FPS</span></button>
+      </div>
+      <div class="gm-more">
+        <button class="chip-btn" id="gmFav">★ Kedvenc</button>
+        <button class="chip-btn" id="gmDir">Mappa megnyitása</button>
+        <button class="chip-btn" id="gmCoverFind">Borító keresése</button>
+        <button class="chip-btn" id="gmStore">Steam oldal</button>
+        <button class="chip-btn" id="gmHide">Elrejtés</button>
+        <button class="chip-btn" id="gmRemove">Eltávolítás a listából</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal hidden" id="addModal">
+  <div class="modal-card glass">
+    <div class="modal-head"><h3>Játék hozzáadása</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <p class="hint" style="margin:0 0 14px">Bármilyen program felvehető (pl. emulátor, kalózmentes indító, régi játék).</p>
+    <div class="field"><label>Program</label><div class="dir-row" style="display:flex;gap:8px"><input id="addExe" spellcheck="false" placeholder="C:\Games\Játék\game.exe"><button class="icon-btn" id="addPick" title="Tallózás"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></button></div></div>
+    <div class="field"><label>Név</label><input id="addName" spellcheck="false" placeholder="A játék neve"></div>
+    <div class="modal-actions"><button class="btn ghost" data-close>Mégse</button><button class="btn primary" id="addOk"><span class="btn-label">Hozzáadás</span></button></div>
+  </div>
+</div>
+<div class="toasts" id="toasts"></div>
+
+<script src="../../fx.js"></script>
+<script src="../tools.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

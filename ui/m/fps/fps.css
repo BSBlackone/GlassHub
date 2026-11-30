@@ -1,0 +1,19 @@
+/* GlassFPS */
+@import url("overlay.css");
+html, body { background: var(--bg) !important; }
+.live-top { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.live-lows { display: grid; grid-template-columns: repeat(3, minmax(90px, 1fr)); gap: 8px; flex: 1; }
+.live-lows .stat b { font-size: 18px; }
+.ft-graph { height: 110px; }
+.hk { padding: 2px 8px; border-radius: 8px; background: rgba(255,255,255,.1); border: 1px solid var(--stroke-soft); font-weight: 650; font-size: 12px; }
+.ov-stage { position: relative; height: 300px; border-radius: 16px; overflow: hidden; background: radial-gradient(120% 90% at 70% 90%, #ff8a3d55, transparent 55%), radial-gradient(90% 80% at 20% 100%, #0ea5e955, transparent 60%), linear-gradient(180deg, #1b2a4a, #0d1020 70%); border: 1px solid var(--stroke-soft); }
+.ov-stage::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40%; background: repeating-linear-gradient(90deg, rgba(0,0,0,.35) 0 40px, rgba(0,0,0,.2) 40px 90px); clip-path: polygon(0 60%, 12% 30%, 22% 50%, 35% 10%, 48% 45%, 60% 20%, 74% 55%, 86% 25%, 100% 50%, 100% 100%, 0 100%); }
+.ov-stage .ov-wrap { position: absolute; z-index: 1; }
+.ov-stage[data-pos^="t"] .ov-wrap { top: 12px; } .ov-stage[data-pos^="b"] .ov-wrap { bottom: 12px; }
+.ov-stage[data-pos$="l"] .ov-wrap { left: 12px; } .ov-stage[data-pos$="r"] .ov-wrap { right: 12px; }
+.ov-stage[data-pos$="c"] .ov-wrap { left: 50%; transform: translateX(-50%); }
+.ov-set { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 8px; }
+.ov-set .grow { flex: 1; min-width: 220px; }
+.app-fps { font-weight: 700; font-variant-numeric: tabular-nums; }
+.row.cur { border-color: rgba(124,92,255,.7); background: rgba(124,92,255,.12); }
+code { padding: 1px 6px; border-radius: 6px; background: rgba(0,0,0,.35); font-size: 12px; user-select: text; }
