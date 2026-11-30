@@ -376,3 +376,5 @@ body.fullscreen #viewer:not(.hidden) ~ .toasts { top: 18px; }
 .mic-host.bad .dot { background: #f59e0b; }
 .mic-host .hint { margin-top: 6px; }
 .mic-host .btn { margin-top: 8px; }
+.upd-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 4px 0 22px; }
+.upd-row #checkAllStatus { margin: 0; line-height: 1.5; }

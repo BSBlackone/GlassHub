@@ -437,7 +437,7 @@ function bindSettings() {
 }
 
 /* ================= saját frissítés ================= */
-let hubUpdate = null;
+let hubUpdate = null, hubRel = null;
 function setPill(kind, text) {
   const p = $('#updPill'); if (!p) return;
   p.className = 'server-pill ' + kind;
@@ -447,6 +447,7 @@ async function checkHub(manual) {
   const st = $('#hubStatus');
   if (manual) st.textContent = 'Keresés…';
   const rel = await fetchRelease(S.hubRepo, manual);
+  if (rel && rel.tag) hubRel = rel;
   if (rel.status === 'none') { st.textContent = 'Még nincs kiadás (Release) ebben a tárolóban.'; return; }
   if (rel.status === 'norepo') { st.textContent = 'Add meg a GitHub tárolót (felhasználó/tároló).'; return; }
   if (rel.status === 'limit' || rel.status === 'err') { if (manual) st.textContent = 'Nem sikerült ellenőrizni (a GitHub nem érhető el vagy elfogyott a korlát).'; return; }
@@ -468,6 +469,23 @@ $('#ubInstall').onclick = async () => {
   catch (e) { b.classList.remove('loading'); b.querySelector('.btn-label').textContent = 'Frissítés'; toast('Frissítés sikertelen: ' + (e?.message || e), 'bad'); }
 };
 api.on('hub-dl', p => { const b = $('#ubInstall .btn-label'); if (b && p.total) b.textContent = `Letöltés ${Math.min(100, Math.round(p.got / p.total * 100))}%`; });
+
+async function checkAll() {
+  const btn = $('#checkAll'); if (btn) btn.disabled = true;
+  const s = $('#checkAllStatus'); if (s) s.textContent = 'Keresés…';
+  try { await Promise.all([checkHub(true), refreshBrowser(true)]); } catch {}
+  const lines = [];
+  // GlassHub
+  if (hubRel && hubRel.tag && newer(hubRel.tag, INFO.version)) lines.push(`GlassHub: új verzió elérhető (${hubRel.tag}) – lásd a sávot fent.`);
+  else lines.push(`GlassHub: naprakész (v${INFO.version}).`);
+  // GlassBrowser
+  if (!BR.installed) lines.push('GlassBrowser: nincs telepítve – a kártyáján telepítheted.');
+  else if (brRel && brRel.url && BR.version && newer(brRel.tag, BR.version)) lines.push(`GlassBrowser: új verzió elérhető (${brRel.tag}) – a kártyáján frissítheted.`);
+  else lines.push(`GlassBrowser: naprakész${BR.version ? ' (v' + BR.version + ')' : ''}.`);
+  if (s) s.innerHTML = lines.map(esc).join('<br>');
+  if (btn) btn.disabled = false;
+}
+const _caBtn = $('#checkAll'); if (_caBtn) _caBtn.onclick = checkAll;
 
 document.addEventListener('visibilitychange', () => FX.pause(document.hidden));
 
