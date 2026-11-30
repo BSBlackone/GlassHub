@@ -1,7 +1,7 @@
 //! H.264 RTP képkocka-összerakó: sorszám szerint rendezi a csomagokat, megvárja az elveszett
 //! csomagok újraküldését (NACK) egy rövid ideig, majd teljes képkockákat ad ki Annex-B formában.
 use bytes::Bytes;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 use webrtc::rtp::codecs::h264::H264Packet;
 use webrtc::rtp::packetizer::Depacketizer;
@@ -28,11 +28,13 @@ pub struct Jitter {
     wait: Duration,
     pub lost: u64,
     broken_pending: bool,
+    /// hiányzó csomagok: (utolsó kérés ideje, kérések száma)
+    nacked: HashMap<u64, (Instant, u8)>,
 }
 
 impl Jitter {
     pub fn new() -> Self {
-        Jitter { pkts: BTreeMap::new(), next: None, last_ext: None, wait: Duration::from_millis(120), lost: 0, broken_pending: false }
+        Jitter { pkts: BTreeMap::new(), next: None, last_ext: None, wait: Duration::from_millis(120), lost: 0, broken_pending: false, nacked: HashMap::new() }
     }
 
     pub fn set_wait(&mut self, d: Duration) {
@@ -142,6 +144,35 @@ impl Jitter {
             self.next = Some(resume);
             self.broken_pending = true;
         }
+    }
+
+    /// újraküldésre kérendő csomagok: csak a még várt hiányok, csomagonként legfeljebb 6-szor,
+    /// legfeljebb `interval` időközönként (a webrtc-rs NACK generátora a már feladott csomagokat is
+    /// másodpercekig újrakérte 20 ms-onként, ami nagy bitrátán újraküldési vihart okozott)
+    pub fn nack_list(&mut self, interval: Duration) -> Vec<u16> {
+        let (Some(next), Some(last)) = (self.next, self.last_ext) else {
+            self.nacked.clear();
+            return vec![];
+        };
+        self.nacked.retain(|k, _| *k >= next);
+        let now = Instant::now();
+        let mut out = Vec::new();
+        let start = next.max(last.saturating_sub(1500));
+        for k in start..last {
+            if self.pkts.contains_key(&k) {
+                continue;
+            }
+            let e = self.nacked.entry(k).or_insert((now - interval * 2, 0));
+            if e.1 < 6 && now.duration_since(e.0) >= interval {
+                e.0 = now;
+                e.1 += 1;
+                out.push(k as u16);
+                if out.len() >= 300 {
+                    break;
+                }
+            }
+        }
+        out
     }
 
     fn emit(&mut self, start: u64, end: u64, out: &mut Vec<Frame>) {

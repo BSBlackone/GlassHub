@@ -2,6 +2,7 @@
 //! közös memóriájába kerül (bármely program "GlassCam" kameraként látja). A telefon mikrofonja
 //! opcionálisan a VB-CABLE virtuális kábelre szól (mikrofonként jelenik meg).
 
+pub mod bwe;
 pub mod compose;
 pub mod decode;
 pub mod fx;
@@ -243,6 +244,9 @@ impl Engine {
             "inH": s.in_h.load(Ordering::Relaxed),
             "outW": l.out_w, "outH": l.out_h,
             "decodeMs": s.dec_us.load(Ordering::Relaxed) as f64 / 1000.0,
+            "bweKbps": s.bwe_kbps.load(Ordering::Relaxed),
+            "queueMs": s.queue_ms.load(Ordering::Relaxed),
+            "skipped": s.skipped.load(Ordering::Relaxed),
             "presentMs": s.comp_us.load(Ordering::Relaxed) as f64 / 1000.0,
             "fxMs": s.fx_us.load(Ordering::Relaxed) as f64 / 1000.0,
             "dropped": s.dropped.load(Ordering::Relaxed),

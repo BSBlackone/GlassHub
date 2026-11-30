@@ -27,6 +27,10 @@ pub struct Stats {
     pub last_frame_ms: AtomicU64,
     pub fx_us: AtomicU64,
     pub comp_us: AtomicU64,
+    pub bwe_kbps: AtomicU64,
+    pub queue_ms: AtomicU64,
+    /// megjelenítés nélkül átugrott képkockák
+    pub skipped: AtomicU64,
 }
 
 pub struct Preview {
@@ -55,11 +59,13 @@ struct Pic {
     strides: (usize, usize, usize),
     w: usize,
     h: usize,
+    /// RTP időbélyeg (90 kHz)
+    ts: u32,
 }
 
 /// a dekódoló és a megjelenítő szál közti "mindig a legfrissebb" kép
 struct SlotInner {
-    latest: Option<Pic>,
+    queue: VecDeque<Pic>,
     free: Vec<Pic>,
     stop: bool,
 }
@@ -78,7 +84,7 @@ pub fn run(rx: Receiver<Frame>, out: Arc<VideoOut>, pli: impl Fn() + Send + 'sta
             return;
         }
     };
-    let slot = Arc::new(Slot { m: Mutex::new(SlotInner { latest: None, free: vec![], stop: false }), cv: Condvar::new() });
+    let slot = Arc::new(Slot { m: Mutex::new(SlotInner { queue: VecDeque::new(), free: vec![], stop: false }), cv: Condvar::new() });
     let (s2, o2) = (slot.clone(), out.clone());
     let presenter = std::thread::Builder::new().name("glasscam-present".into()).spawn(move || present(s2, o2));
     let mut need_key = true;
@@ -134,13 +140,16 @@ pub fn run(rx: Receiver<Frame>, out: Arc<VideoOut>, pli: impl Fn() + Send + 'sta
                     need_key = false;
                     errors = 0;
                     st.dec_us.store(t0.elapsed().as_micros() as u64, Ordering::Relaxed);
-                    if !last {
-                        continue; // jön még frissebb: ezt nem jelenítjük meg
+                    if batch.len() > 3 {
+                        // valódi lemaradás: ezt nem jelenítjük meg, hogy utolérjük magunkat
+                        st.skipped.fetch_add(1, Ordering::Relaxed);
+                        continue;
                     }
+                    let _ = last;
                     let (w, h) = yuv.dimensions();
                     let (ys, us, vs) = yuv.strides();
                     let recycled = slot.m.lock().unwrap().free.pop();
-                    let mut p = recycled.unwrap_or(Pic { y: vec![], u: vec![], v: vec![], strides: (0, 0, 0), w: 0, h: 0 });
+                    let mut p = recycled.unwrap_or(Pic { y: vec![], u: vec![], v: vec![], strides: (0, 0, 0), w: 0, h: 0, ts: 0 });
                     let ch = h.div_ceil(2);
                     p.y.clear();
                     p.y.extend_from_slice(&yuv.y()[..ys * (h - 1) + w]);
@@ -151,13 +160,16 @@ pub fn run(rx: Receiver<Frame>, out: Arc<VideoOut>, pli: impl Fn() + Send + 'sta
                     p.strides = (ys, us, vs);
                     p.w = w;
                     p.h = h;
+                    p.ts = f.ts;
                     let mut g = slot.m.lock().unwrap();
                     if g.stop {
                         break 'outer;
                     }
-                    if let Some(old) = g.latest.replace(p) {
+                    g.queue.push_back(p);
+                    while g.queue.len() > 4 {
+                        let old = g.queue.pop_front().unwrap();
                         g.free.push(old);
-                        st.dropped.fetch_add(1, Ordering::Relaxed); // a megjelenítő nem győzte
+                        st.skipped.fetch_add(1, Ordering::Relaxed); // a megjelenítő nem győzte
                     }
                     drop(g);
                     slot.cv.notify_one();
@@ -195,19 +207,31 @@ fn present(slot: Arc<Slot>, out: Arc<VideoOut>) {
     let mut fx = Fx::new();
     let mut seg_buf = Vec::new();
     let mut last_seg = Instant::now() - Duration::from_secs(1);
+    let mut last_shown: Option<(u32, Instant)> = None;
     loop {
-        let pic = {
+        let (pic, backlog) = {
             let mut g = slot.m.lock().unwrap();
             loop {
                 if g.stop {
                     return;
                 }
-                if let Some(p) = g.latest.take() {
-                    break p;
+                if let Some(p) = g.queue.pop_front() {
+                    break (p, g.queue.len());
                 }
                 g = slot.cv.wait(g).unwrap();
             }
         };
+        // egyenletes ütem: ha a hálózat egyszerre hozott több képkockát, a felvételi időközük szerint
+        // adjuk ki őket (nem egyszerre, amiből a kamera csak az utolsót látná); nagy lemaradásnál nem várunk
+        if let Some((lt, lat)) = last_shown {
+            let gap = (pic.ts.wrapping_sub(lt) as i32 as f64 / 90.0).clamp(0.0, 50.0);
+            let due = lat + Duration::from_secs_f64(gap / 1000.0 * if backlog >= 2 { 0.85 } else { 0.95 });
+            let now = Instant::now();
+            if backlog <= 3 && due > now {
+                std::thread::sleep(due - now);
+            }
+        }
+        last_shown = Some((pic.ts, Instant::now()));
         let st = &out.stats;
         let t0 = Instant::now();
         let (w, h) = (pic.w, pic.h);

@@ -10,7 +10,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::runtime::Handle;
 use webrtc::api::interceptor_registry::{configure_rtcp_reports, configure_twcc_receiver_only};
-use webrtc::interceptor::nack::generator::Generator;
 use webrtc::api::media_engine::{MediaEngine, MIME_TYPE_H264, MIME_TYPE_OPUS};
 use webrtc::api::setting_engine::SettingEngine;
 use webrtc::api::APIBuilder;
@@ -61,6 +60,9 @@ fn h264_cap(profile: &str) -> RTCRtpCodecCapability {
     }
 }
 
+/// a telefon kódolójának legutóbbi adatai (naplózáshoz)
+pub static LAST_ENC: Mutex<String> = Mutex::new(String::new());
+
 pub struct Peer {
     pub pc: Arc<RTCPeerConnection>,
     ctl: Arc<Mutex<Option<Arc<RTCDataChannel>>>>,
@@ -89,10 +91,16 @@ impl Peer {
         // csomag sosem ért vissza időben, így minden apró Wi-Fi csomagvesztés kifagyasztotta a képet
         m.register_feedback(RTCPFeedback { typ: "nack".into(), parameter: "".into() }, RTPCodecType::Video);
         m.register_feedback(RTCPFeedback { typ: "nack".into(), parameter: "pli".into() }, RTPCodecType::Video);
-        reg.add(Box::new(Generator::builder().with_interval(Duration::from_millis(20))));
+        // a kéréseket a képkocka-összerakó küldi (jitter.rs nack_list): csak a még várt csomagokat
         reg = configure_rtcp_reports(reg);
-        reg = configure_twcc_receiver_only(reg, &mut m)?;
+        // sávszélesség: saját REMB becslés (bwe.rs); a TWCC csak tartaléknak, GC_BWE=twcc beállítással
+        if std::env::var("GC_BWE").as_deref() == Ok("twcc") {
+            reg = configure_twcc_receiver_only(reg, &mut m)?;
+        }
         let mut se = SettingEngine::default();
+        // SRTP visszajátszás-védelem: az alapértelmezett 64 csomagos ablak nagy bitrátán (egy kulcskocka
+        // 100+ csomag) az újraküldött csomagokat "túl régiként" eldobta, így a sérült kulcskocka sosem javult
+        se.set_srtp_replay_protection_window(8192);
         // a telefon .local (mDNS) jelöltjeit nem használjuk: az ellenőrző csomagjaiból megismerjük a címét
         se.set_ice_multicast_dns_mode(webrtc::ice::mdns::MulticastDnsMode::Disabled);
         let api = APIBuilder::new().with_media_engine(m).with_interceptor_registry(reg).with_setting_engine(se).build();
@@ -132,6 +140,9 @@ impl Peer {
                 let e3 = em.clone();
                 dc.on_message(Box::new(move |msg| {
                     if let Ok(s) = std::str::from_utf8(&msg.data) {
+                        if s.contains("\"t\":\"enc\"") {
+                            *LAST_ENC.lock().unwrap() = s.to_string();
+                        }
                         e3.emit("cam-dc", json!({ "data": s }));
                     }
                     Box::pin(async {})
@@ -284,6 +295,11 @@ async fn video_task(track: Arc<TrackRemote>, out: Arc<VideoOut>, pc_w: std::sync
         }
     });
     let mut jb = Jitter::new();
+    let use_remb = std::env::var("GC_BWE").as_deref() != Ok("twcc");
+    let mut bwe = crate::bwe::Bwe::new();
+    let mut last_nack = std::time::Instant::now();
+    let mut last_log = std::time::Instant::now();
+    let mut log_prev = (0u64, 0u64, 0u64);
     let mut frames = Vec::new();
     let mut overflow = false;
     loop {
@@ -291,12 +307,60 @@ async fn video_task(track: Arc<TrackRemote>, out: Arc<VideoOut>, pc_w: std::sync
         match r {
             Ok(Ok((pkt, _))) => {
                 out.stats.bytes.fetch_add(pkt.payload.len() as u64 + 12, Ordering::Relaxed);
+                bwe.on_packet(pkt.header.timestamp, pkt.payload.len());
                 jb.push(pkt.header.sequence_number, pkt.header.timestamp, pkt.header.marker, pkt.payload);
             }
             Ok(Err(_)) => break,
             Err(_) => {
                 if pc_w.upgrade().map(|pc| matches!(pc.connection_state(), RTCPeerConnectionState::Closed | RTCPeerConnectionState::Failed)).unwrap_or(true) {
                     break;
+                }
+            }
+        }
+        if use_remb {
+            if let Some(bps) = bwe.tick() {
+                out.stats.bwe_kbps.store((bps / 1000.0) as u64, Ordering::Relaxed);
+                out.stats.queue_ms.store(bwe.queuing().max(0.0) as u64, Ordering::Relaxed);
+                if let Some(pc) = pc_w.upgrade() {
+                    let remb = webrtc::rtcp::payload_feedbacks::receiver_estimated_maximum_bitrate::ReceiverEstimatedMaximumBitrate { sender_ssrc: 0, bitrate: bps as f32, ssrcs: vec![ssrc] };
+                    let _ = pc.write_rtcp(&[Box::new(remb)]).await;
+                }
+            }
+        }
+        // 10 mp-enként összefoglaló a naplóba (a felhasználó gépén így látszik, hol a szűk keresztmetszet)
+        if last_log.elapsed() >= Duration::from_secs(10) {
+            let st = &out.stats;
+            let (fo, by, dr) = (st.frames_out.load(Ordering::Relaxed), st.bytes.load(Ordering::Relaxed), st.dropped.load(Ordering::Relaxed));
+            let dt = last_log.elapsed().as_secs_f64();
+            log::info!(
+                "kamera: {}x{} {:.1} fps {:.1} Mbit/s, becslés {} kbit/s, sor {} ms, rtt {} ms, eldobva +{}, átugorva {}, PLI {}, elveszett {}, dekódolás {:.1} ms | telefon: {}",
+                st.in_w.load(Ordering::Relaxed),
+                st.in_h.load(Ordering::Relaxed),
+                (fo - log_prev.0) as f64 / dt,
+                (by - log_prev.1) as f64 * 8.0 / dt / 1e6,
+                st.bwe_kbps.load(Ordering::Relaxed),
+                st.queue_ms.load(Ordering::Relaxed),
+                rtt_ms.load(Ordering::Relaxed),
+                dr - log_prev.2,
+                st.skipped.load(Ordering::Relaxed),
+                st.plis.load(Ordering::Relaxed),
+                jb.lost,
+                st.dec_us.load(Ordering::Relaxed) as f64 / 1000.0,
+                LAST_ENC.lock().unwrap()
+            );
+            log_prev = (fo, by, dr);
+            last_log = std::time::Instant::now();
+        }
+        // újraküldés-kérés a hiányzó, még várt csomagokra (~RTT-nként, legalább 15 ms)
+        if last_nack.elapsed() >= Duration::from_millis(10) {
+            last_nack = std::time::Instant::now();
+            let iv = Duration::from_millis((rtt_ms.load(Ordering::Relaxed) as u64 * 3 / 2 + 10).clamp(15, 150));
+            let miss = jb.nack_list(iv);
+            if !miss.is_empty() {
+                if let Some(pc) = pc_w.upgrade() {
+                    use webrtc::rtcp::transport_feedbacks::transport_layer_nack::{nack_pairs_from_sequence_numbers, TransportLayerNack};
+                    let n = TransportLayerNack { sender_ssrc: 0, media_ssrc: ssrc, nacks: nack_pairs_from_sequence_numbers(&miss) };
+                    let _ = pc.write_rtcp(&[Box::new(n)]).await;
                 }
             }
         }
