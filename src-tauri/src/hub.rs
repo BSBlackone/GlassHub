@@ -401,3 +401,44 @@ pub async fn h_browser_install(app: tauri::AppHandle, url: String, total: u64) -
     .await
     .map_err(|e| e.to_string())?
 }
+
+/* ---------- Start menü parancsikon (a hordozható exe így látszik a Windows keresőben) ---------- */
+/// Ha még nincs, vagy az exe máshová került / új verzió jött, létrehozza a
+/// %APPDATA%\Microsoft\Windows\Start Menu\Programs\GlassHub.lnk parancsikont,
+/// és frissíti a Windows ikongyorsítótárát, hogy az új ikon azonnal látszódjon.
+pub fn ensure_start_menu(version: &str) {
+    #[cfg(windows)]
+    {
+        let Ok(exe) = std::env::current_exe() else { return };
+        let exe = clean_path(&exe);
+        // fejlesztői build (target\debug|release) ne kerüljön a Start menübe
+        let s = exe.display().to_string().to_lowercase();
+        if s.contains("\\target\\debug\\") || s.contains("\\target\\release\\") {
+            return;
+        }
+        let Some(appdata) = std::env::var_os("APPDATA") else { return };
+        let lnk = PathBuf::from(appdata).join(r"Microsoft\Windows\Start Menu\Programs\GlassHub.lnk");
+        let marker = hub_dir().join("startmenu.txt");
+        let want = format!("{}|{}", exe.display(), version);
+        if lnk.exists() && std::fs::read_to_string(&marker).ok().as_deref() == Some(want.as_str()) {
+            return;
+        }
+        let q = |p: &Path| p.display().to_string().replace('\'', "''");
+        let dir = exe.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+        let script = format!(
+            "$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{lnk}');$s.TargetPath='{exe}';$s.WorkingDirectory='{dir}';$s.IconLocation='{exe},0';$s.Description='GlassHub - a Glass alkalmazások egy helyen';$s.Save();try{{Start-Process -WindowStyle Hidden ie4uinit.exe -ArgumentList '-show'}}catch{{}}",
+            lnk = q(&lnk),
+            exe = q(&exe),
+            dir = q(&dir)
+        );
+        match crate::winutil::powershell(&script) {
+            Ok(_) => {
+                let _ = std::fs::create_dir_all(hub_dir());
+                let _ = std::fs::write(&marker, want);
+            }
+            Err(e) => log::warn!("Start menü parancsikon: {e}"),
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = version;
+}

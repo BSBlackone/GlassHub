@@ -102,6 +102,7 @@ fn main() {
         gk_core::win::restore_cursors();
     }));
     std::thread::spawn(hub::cleanup_old_update);
+    std::thread::spawn(|| hub::ensure_start_menu(env!("CARGO_PKG_VERSION")));
     share::input::start_local_watch();
     let hidden = std::env::args().any(|a| a == "--hidden" || a == "--minimized");
     tauri::Builder::default()
