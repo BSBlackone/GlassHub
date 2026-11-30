@@ -73,9 +73,14 @@ pub struct Peer {
 impl Peer {
     pub async fn create(ice: Vec<IceServer>, out: Arc<VideoOut>, emit: Arc<dyn Emit>, rt: Handle, mic_on: Arc<AtomicBool>) -> webrtc::error::Result<Arc<Peer>> {
         let mut m = MediaEngine::default();
-        // H.264 profilok: a telefon ajánlatának sorrendje dönt (az új telefonos oldal a High profilt kéri
-        // elsőként: CABAC + 8×8 transzformáció, ugyanannyi bitből látványosan jobb kép)
-        for (pt, prof) in [(106u8, "42e01f"), (108, "42001f"), (112, "640c1f"), (114, "64001f"), (116, "4d001f")] {
+        // H.264 profil: csak Baseline. A telefonok hardveres High kódolója a mi dekóderünkkel kockás,
+        // szétcsúszó képet adott (és a High dekódolás 1080p-n 3-4× lassabb); GC_H264=high visszakapcsolja
+        let profs: &[(u8, &str)] = if std::env::var("GC_H264").as_deref() == Ok("high") {
+            &[(106, "42e01f"), (108, "42001f"), (112, "640c1f"), (114, "64001f"), (116, "4d001f")]
+        } else {
+            &[(106, "42e01f"), (108, "42001f")]
+        };
+        for &(pt, prof) in profs {
             m.register_codec(RTCRtpCodecParameters { capability: h264_cap(prof), payload_type: pt, ..Default::default() }, RTPCodecType::Video)?;
         }
         m.register_codec(
@@ -302,6 +307,13 @@ async fn video_task(track: Arc<TrackRemote>, out: Arc<VideoOut>, pc_w: std::sync
     let mut log_prev = (0u64, 0u64, 0u64);
     let mut frames = Vec::new();
     let mut overflow = false;
+    // minta a beérkező videóból (első ~15 mp, legfeljebb 40 MB) a képhibák kivizsgálásához
+    let mut sample = std::env::var("LOCALAPPDATA").ok().and_then(|d| {
+        let dir = std::path::PathBuf::from(d).join("GlassHub");
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::File::create(dir.join("glasscam-sample.h264")).ok()
+    });
+    let (sample_t0, mut sample_n) = (std::time::Instant::now(), 0usize);
     loop {
         let r = tokio::time::timeout(Duration::from_millis(100), track.read_rtp()).await;
         match r {
@@ -368,6 +380,14 @@ async fn video_task(track: Arc<TrackRemote>, out: Arc<VideoOut>, pc_w: std::sync
         jb.set_wait(Duration::from_millis((rtt_ms.load(Ordering::Relaxed) as u64 * 2 + 45).clamp(80, 260)));
         jb.pop(&mut frames);
         for mut f in frames.drain(..) {
+            if let Some(w) = sample.as_mut() {
+                use std::io::Write;
+                if sample_t0.elapsed() > Duration::from_secs(15) || sample_n > 40 << 20 || w.write_all(&f.data).is_err() {
+                    sample = None;
+                } else {
+                    sample_n += f.data.len();
+                }
+            }
             if overflow {
                 f.broken = true;
                 overflow = false;
