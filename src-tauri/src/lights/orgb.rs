@@ -13,6 +13,7 @@ const REQUEST_CONTROLLER_DATA: u32 = 1;
 const REQUEST_PROTOCOL_VERSION: u32 = 40;
 const SET_CLIENT_NAME: u32 = 50;
 const DEVICE_LIST_UPDATED: u32 = 100;
+const REQUEST_RESCAN_DEVICES: u32 = 140;
 const REQUEST_PROFILE_LIST: u32 = 150;
 const REQUEST_LOAD_PROFILE: u32 = 152;
 const UPDATELEDS: u32 = 1050;
@@ -243,6 +244,8 @@ pub fn rgb(r: u8, g: u8, b: u8) -> u32 {
 pub struct Client {
     s: TcpStream,
     pub proto: u32,
+    /// a szerver saját protokollverziója (0.9: 4, 1.x: 5+)
+    pub server_proto: u32,
     pub list_changed: bool,
 }
 
@@ -253,14 +256,16 @@ impl Client {
         s.set_nodelay(true).ok();
         s.set_read_timeout(Some(Duration::from_secs(5))).ok();
         s.set_write_timeout(Some(Duration::from_secs(3))).ok();
-        let mut c = Client { s, proto: 0, list_changed: false };
+        let mut c = Client { s, proto: 0, server_proto: 0, list_changed: false };
         // protokoll verzió egyeztetés: a régi (0.5 előtti) szerverek nem válaszolnak erre
         c.send(0, REQUEST_PROTOCOL_VERSION, &MAX_PROTO.to_le_bytes())?;
         c.s.set_read_timeout(Some(Duration::from_millis(1500))).ok();
-        let proto = match c.recv(REQUEST_PROTOCOL_VERSION) {
-            Ok(b) if b.len() >= 4 => u32::from_le_bytes([b[0], b[1], b[2], b[3]]).min(MAX_PROTO),
+        let server = match c.recv(REQUEST_PROTOCOL_VERSION) {
+            Ok(b) if b.len() >= 4 => u32::from_le_bytes([b[0], b[1], b[2], b[3]]),
             _ => 0,
         };
+        c.server_proto = server;
+        let proto = server.min(MAX_PROTO);
         c.s.set_read_timeout(Some(Duration::from_secs(5))).ok();
         c.proto = proto;
         c.send(0, SET_CLIENT_NAME, b"GlassHub\0")?;
@@ -337,6 +342,10 @@ impl Client {
             }
         }
         Ok(v)
+    }
+    /// az OpenRGB (1.0+) újrakeresi az eszközöket; a régebbiek figyelmen kívül hagyják
+    pub fn rescan(&mut self) -> Result<(), String> {
+        self.send(0, REQUEST_RESCAN_DEVICES, &[])
     }
     pub fn set_custom_mode(&mut self, dev: u32) -> Result<(), String> {
         self.send(dev, SETCUSTOMMODE, &[])

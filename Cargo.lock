@@ -2008,7 +2008,7 @@ dependencies = [
 
 [[package]]
 name = "glasshub"
-version = "2.5.1"
+version = "2.5.3"
 dependencies = [
  "chrono",
  "futures-util",

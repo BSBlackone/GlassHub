@@ -49,7 +49,7 @@
         <div class="n-act"><button class="btn primary" id="startAdmin"><span class="btn-label">Indítás rendszergazdaként</span></button><button class="btn ghost" id="startUser"><span class="btn-label">Indítás normál módban</span></button></div></article>
 
       <article class="card glass notice reveal hidden" id="setupScan"><div class="n-ico"><div class="spin" style="width:26px;height:26px"></div></div>
-        <div class="n-text"><b>Eszközök keresése…</b><p>Az első keresés 10–30 másodperc. Ha nem talál semmit: zárd be a gyártói RGB programokat (Armoury Crate, iCUE, Mystic Light, Synapse…), és indítsd rendszergazdaként.</p></div>
+        <div class="n-text"><b>Eszközök keresése…</b><p>Az első keresés 10–40 másodperc, az új eszközök menet közben jelennek meg. Ha valami hiányzik, az Eszközök lapon a „Hiányzik egy eszköz?” rész megmutatja, miért.</p></div>
         <div class="n-act"><button class="btn ghost" id="rescan"><span class="btn-label">Újra</span></button></div></article>
 
       <article class="card glass reveal preview-card" style="--d:.14s">
@@ -74,6 +74,12 @@
         <p class="reveal" style="--d:.08s">Kapcsold ki, amit nem akarsz vezérelni, adj neki saját színt, vagy használd az eszköz beépített (hardveres) effektjét, ami GlassHub nélkül is megmarad.</p></div>
         <div class="hero-actions"><button class="btn ghost small" id="refreshDev"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg><span class="btn-label">Újrakeresés</span></button></div>
       </div>
+      <article class="card glass reveal diag-card" style="--d:.1s" id="diagCard">
+        <div class="card-head"><h3>Hiányzik egy eszköz?</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" id="fullRescan"><span class="btn-label">Teljes újrakeresés</span></button></div></div>
+        <p class="hint" style="margin:0 0 12px">A GlassLights négy úton keres: OpenRGB motor (alaplap, memória, videokártya, ventilátorok, USB eszközök), Windows Dynamic Lighting, Razer Chroma és SteelSeries GG. Ha valami hiányzik, az alábbiak közül valamelyik lesz az oka.</p>
+        <div class="rows" id="diagList"><div class="empty-state">Ellenőrzés…</div></div>
+      </article>
+      <div class="group-title" style="margin-top:18px"><span>Talált eszközök</span><span class="num" id="devSum"></span></div>
       <div class="rows" id="devList"></div>
     </section>
 
@@ -88,6 +94,7 @@
         <article class="card glass reveal" style="--d:.14s"><div class="card-head"><h3>RGB motor (OpenRGB)</h3><span class="tag" id="orgbState">—</span></div>
           <div class="field"><label>Kiszolgáló (másik gépen futó OpenRGB-hez)</label><div style="display:flex;gap:8px"><input id="host" spellcheck="false" placeholder="127.0.0.1"><input id="port" spellcheck="false" style="max-width:100px" placeholder="6742"></div></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" id="saveHost">Kapcsolódás</button><button class="btn ghost small" id="devSite2">Támogatott eszközök</button></div>
+          <label class="switch" style="margin-top:12px"><input type="checkbox" id="orgbGui"><span class="track"><span class="knob"></span></span><span class="sw-label">Az OpenRGB saját ablaka is elérhető a tálcán (Philips Hue, Nanoleaf, WLED beállításához)</span></label>
           <p class="hint" id="exePath"></p>
         </article>
       </div>

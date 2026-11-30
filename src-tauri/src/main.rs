@@ -130,7 +130,7 @@ fn main() {
             library::l_scan, library::l_list, library::l_set_meta, library::l_add_custom, library::l_remove_custom, library::l_launch, library::l_open_dir, library::l_open_store, library::l_cover_lookup, library::l_pick_exe,
             cleaner::cl_scan, cleaner::cl_clean, cleaner::cl_stats, cleaner::cl_startup_list, cleaner::cl_startup_set, cleaner::cl_big_files, cleaner::cl_reveal, cleaner::cl_trash,
             driver::dr_list, driver::dr_check, driver::dr_install, driver::dr_backup, driver::dr_restore, driver::dr_default_backup_dir, driver::dr_open, driver::dr_pick_dir,
-            lights::rgb_state, lights::rgb_connect, lights::rgb_refresh, lights::rgb_start, lights::rgb_install, lights::rgb_set, lights::rgb_hw, lights::rgb_profiles, lights::rgb_load_profile, lights::rgb_autostart, lights::rgb_open_site,
+            lights::rgb_state, lights::rgb_connect, lights::rgb_refresh, lights::rgb_start, lights::rgb_install, lights::rgb_set, lights::rgb_hw, lights::rgb_profiles, lights::rgb_load_profile, lights::rgb_autostart, lights::rgb_open_site, lights::rgb_diag, lights::rgb_pawnio, lights::rgb_close_app, lights::rgb_restart,
             hub::h_app_info, hub::h_open_folder, hub::h_open_url, hub::h_devices_load, hub::h_devices_save, hub::h_wake, hub::h_autostart_get, hub::h_autostart_set, hub::h_set_close_to_tray, hub::h_quit, hub::h_hide, hub::h_self_update, hub::h_browser_status, hub::h_browser_open, hub::h_browser_install,
         ])
         .setup(move |app| {
