@@ -1,6 +1,6 @@
 [package]
 name = "glasshub"
-version = "2.5.2"
+version = "2.5.3"
 description = "GlassHub – képernyőmegosztás, telefonos webkamera, billentyűzet-megosztás és letöltéskezelő egy programban"
 edition = "2021"
 
@@ -48,7 +48,7 @@ windows-sys = { version = "0.59", features = [
   "Win32_System_SystemInformation",
   "Win32_Security",
 ] }
-windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Foundation"] }
+windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Foundation", "Devices_Lights", "Devices_Enumeration", "Foundation", "Foundation_Collections", "Foundation_Numerics", "UI"] }
 winreg = "0.56"
 
 [features]

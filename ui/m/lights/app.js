@@ -25,6 +25,7 @@ const KIND = {
   headset: '<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="2" y="14" width="5" height="7" rx="2"/><rect x="17" y="14" width="5" height="7" rx="2"/>',
   light: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3Z"/>',
 };
+const SRC = { openrgb: 'OpenRGB', wdl: 'Windows', razer: 'Razer Chroma', ss: 'SteelSeries' };
 const KIND_HU = { keyboard: 'Billentyűzet', mouse: 'Egér', gpu: 'Videokártya', dram: 'Memória', motherboard: 'Alaplap', cooler: 'Hűtő', ledstrip: 'LED szalag', headset: 'Fejhallgató', mousemat: 'Egérpad', light: 'Lámpa', speaker: 'Hangszóró', case: 'Gépház', gamepad: 'Kontroller', keypad: 'Billentyűzet', microphone: 'Mikrofon', storage: 'Tároló', accessory: 'Kiegészítő', headset_stand: 'Fejhallgató állvány', virtual: 'Virtuális', unknown: 'Eszköz' };
 
 /* ---------- állapot ---------- */
@@ -34,14 +35,17 @@ async function load(state) {
   const devs = ST.devices || [];
   $('#setupInstall').classList.toggle('hidden', ST.installed || ST.connected);
   $('#setupStart').classList.toggle('hidden', !ST.installed || ST.connected);
+  const any = ST.connected || devs.length > 0;
   $('#setupScan').classList.toggle('hidden', !ST.connected || devs.length > 0);
-  $('#devCount').textContent = ST.connected ? `${devs.length} eszköz · ${devs.reduce((a, d) => a + d.leds, 0)} LED` : 'Nincs kapcsolat';
-  $('#devCount').className = 'tag ' + (ST.connected ? 'ok' : '');
+  $('#devCount').textContent = any ? `${devs.length} eszköz · ${devs.reduce((a, d) => a + d.leds, 0)} LED` : 'Nincs kapcsolat';
+  $('#devCount').className = 'tag ' + (any ? 'ok' : '');
+  $('#devSum').textContent = devs.length ? `${devs.length} eszköz` : '';
+  $('#orgbGui').checked = !!ST.gui;
   $('#orgbState').textContent = ST.connected ? 'Kapcsolódva' : ST.installed ? 'Nem fut' : 'Nincs telepítve';
   $('#orgbState').className = 'tag ' + (ST.connected ? 'ok' : 'warn');
   $('#exePath').textContent = ST.exe ? 'Program: ' + ST.exe : '';
-  setPill(ST.connected ? `${devs.length} eszköz · ${(EFFECTS.find(e => e[0] === S.effect) || ['', 'Saját módok'])[1]}` : ST.error || 'Nincs kapcsolat', ST.connected ? 'ok' : '', 'GlassLights');
-  if (ST.connected && !devs.length && !scanT) { scanUntil = Date.now() + 45000; scanT = setInterval(autoScan, 4000); }
+  setPill(any ? `${devs.length} eszköz · ${(EFFECTS.find(e => e[0] === S.effect) || ['', 'Saját módok'])[1]}` : ST.error || 'Nincs kapcsolat', any ? 'ok' : '', 'GlassLights');
+  if (ST.connected && !devs.length && !scanT) { scanUntil = Date.now() + 60000; scanT = setInterval(autoScan, 4000); }
   fill();
   renderDevices();
 }
@@ -164,15 +168,15 @@ setInterval(async () => {
 /* ---------- eszközök ---------- */
 function renderDevices() {
   const devs = (ST && ST.devices) || [];
-  if (!ST || !ST.connected) { $('#devList').innerHTML = '<div class="empty-state"><b>Nincs kapcsolat az RGB motorral</b>Indítsd el a Világítás lapon.</div>'; return; }
+  if (!ST || (!ST.connected && !devs.length)) { $('#devList').innerHTML = '<div class="empty-state"><b>Nincs kapcsolat az RGB motorral</b>Indítsd el a Világítás lapon.</div>'; return; }
   $('#devList').innerHTML = devs.map(d => {
     const on = !S.disabled.includes(d.key), hw = S.hw[d.key], own = S.dev_color[d.key];
     return `<div class="row dev-row ${on ? '' : 'off'}" data-k="${esc(d.key)}">
       <div class="ico"><svg viewBox="0 0 24 24">${KIND[d.kind] || KIND.light}</svg></div>
-      <div class="main"><b>${esc(d.name)}</b><small>${esc(KIND_HU[d.kind] || d.kind)} · ${esc(d.vendor || '')} · ${d.leds} LED${d.zones.length > 1 ? ' · ' + d.zones.length + ' zóna' : ''}${!d.direct ? ' · csak hardveres módok' : ''}</small></div>
+      <div class="main"><b>${esc(d.name)}<span class="src-tag">${SRC[d.src] || 'OpenRGB'}</span></b><small>${esc(d.src === 'razer' || d.src === 'ss' ? 'Gyártói felület' : KIND_HU[d.kind] || d.kind)} · ${esc(d.vendor || '')}${d.src === 'openrgb' ? ` · ${d.leds} LED` : ''}${d.zones.length > 1 ? ' · ' + d.zones.length + ' zóna' : ''}${!d.direct ? ' · csak hardveres módok' : ''}${d.note ? ' · ' + esc(d.note) : ''}</small></div>
       <div class="side"><label class="switch" title="Vezérelje-e a GlassLights"><input type="checkbox" data-act="on" ${on ? 'checked' : ''}><span class="track"><span class="knob"></span></span></label></div>
       <div class="dev-ctrl">
-        <span class="lbl">Mód:</span><select data-act="mode"><option value="">GlassLights effekt</option>${d.modes.map(m => `<option ${hw && hw.mode === m.name ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+        ${d.src !== 'openrgb' ? '' : '<span class="lbl">Mód:</span>'}<select data-act="mode" ${d.src !== 'openrgb' ? 'hidden' : ''}><option value="">GlassLights effekt</option>${d.modes.map(m => `<option ${hw && hw.mode === m.name ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
         <input type="color" data-act="color" value="${esc((hw && hw.color) || own || S.c1)}" title="${hw ? 'A hardveres mód színe' : 'Saját szín (Egyszínű effektnél)'}">
         ${own && !hw ? '<button class="mini-btn" data-act="nocolor">Saját szín törlése</button>' : ''}
         ${hw ? '<button class="mini-btn" data-act="savehw" title="Az eszköz memóriájába menti: GlassHub nélkül is így marad">Mentés az eszközre</button>' : ''}
@@ -226,7 +230,12 @@ $('#installBtn').onclick = e => busy(e.currentTarget, async () => {
 api.on('rgb-dl', p => { const b = $('#orgbProg > i'); if (b) b.style.width = (p.total ? (p.got / p.total) * 100 : 50) + '%'; });
 async function start(admin, btn) {
   await busy(btn, async () => {
-    try { await load(await api.call('rgb_start', { admin })); loadProfiles(); toast('Az RGB motor fut', 'ok'); } catch (er) { toast(errText(er), 'bad'); }
+    try {
+      await load(await api.call('rgb_start', { admin })); loadProfiles(); toast('Az RGB motor fut', 'ok');
+      await diag();
+      if (D && D.platform === 'windows' && !D.pawnio) toast('A memória és alaplap LED-ekhez telepítsd a PawnIO meghajtót (Eszközök lap)', 'bad');
+      else if (D && D.outdated) toast('Elavult RGB motor – frissítsd az Eszközök lapon, több eszközt fog látni', 'bad');
+    } catch (er) { toast(errText(er), 'bad'); }
   });
 }
 $('#startAdmin').onclick = e => start(true, e.currentTarget);
@@ -246,7 +255,76 @@ $('#saveHost').onclick = e => busy(e.currentTarget, async () => {
   await api.call('rgb_set', { settings: S }).catch(() => {});
   try { await load(await api.call('rgb_connect')); loadProfiles(); toast('Kapcsolódva', 'ok'); } catch (er) { toast('Nem sikerült kapcsolódni: ' + errText(er), 'bad'); }
 });
-onView('devices', () => load());
+onView('devices', () => { load(); diag(); });
+api.on('rgb-changed', () => { clearTimeout(chgT); chgT = setTimeout(() => load(), 300); });
+let chgT = null;
+
+/* ---------- hibakeresés: miért hiányzik egy eszköz ---------- */
+let D = null;
+const IC = {
+  ok: '<path d="M5 12l5 5 9-10"/>',
+  warn: '<path d="M12 3l10 18H2Z"/><path d="M12 10v5M12 18h.01"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>',
+};
+const drow = (st, title, text, btns = '') => `<div class="row diag-row"><div class="ico ${st}"><svg viewBox="0 0 24 24">${IC[st]}</svg></div><div class="main"><b>${title}</b><small>${text}</small></div><div class="side">${btns}</div></div>`;
+const ver = t => (t || '').replace('release_candidate_', '').replace('release_', '');
+async function diag() {
+  try { D = await api.call('rgb_diag'); } catch (e) { $('#diagList').innerHTML = `<div class="empty-state">${esc(errText(e))}</div>`; return; }
+  const win = D.platform === 'windows', r = [];
+  // 1) motor verzió
+  if (!ST || !ST.installed) r.push(drow('warn', 'Az RGB motor nincs telepítve', 'Az OpenRGB nélkül csak a Windows Dynamic Lighting, Razer és SteelSeries eszközök látszanak.', '<button class="mini-btn on" data-d="install">Letöltés</button>'));
+  else if (D.outdated) r.push(drow('warn', `Elavult RGB motor${D.installed ? ' (' + esc(ver(D.installed)) + ')' : ' (0.9)'}`, `Az OpenRGB ${esc(ver(D.latest) || 'új verziója')} sokkal több eszközt ismer (újabb alaplapok, memóriák, videokártyák, perifériák).`, '<button class="mini-btn on" data-d="install">Frissítés</button>'));
+  else r.push(drow('ok', `RGB motor: OpenRGB ${esc(ver(D.installed) || '')}`, 'A legújabb verzió fut.'));
+  // 2) rendszergazdai mód
+  if (ST && ST.connected) {
+    if (D.server_elevated === false) r.push(drow('warn', 'Az RGB motor nem rendszergazdaként fut', 'Így a memória (RAM), az alaplap és néhány videokártya világítása nem érhető el (SMBus).', '<button class="mini-btn on" data-d="admin">Újraindítás rendszergazdaként</button>'));
+    else if (D.server_elevated) r.push(drow('ok', 'Rendszergazdaként fut', 'A memória és az alaplap világítása is elérhető.'));
+  }
+  // 3) PawnIO meghajtó
+  if (win && !D.pawnio) r.push(drow('warn', 'Hiányzik a PawnIO meghajtó', 'Az OpenRGB 1.x ezen keresztül éri el a memória és az alaplap LED-jeit. Ingyenes, aláírt meghajtó, egyszer kell telepíteni.', '<button class="mini-btn on" data-d="pawnio">Telepítés</button>'));
+  else if (win) r.push(drow('ok', 'PawnIO meghajtó telepítve', 'Memória és alaplap hozzáférés rendben.'));
+  // 4) ütköző gyártói programok
+  for (const c of D.conflicts || []) {
+    if (c.sdk) r.push(drow('info', `${esc(c.label)} fut`, 'Ezeket az eszközöket a gyártó felületén át is vezérli a GlassLights. Ha mégis hiányoznak, zárd be, és az OpenRGB közvetlenül kezeli őket.', `<button class="mini-btn" data-d="close" data-p="${esc(c.pattern)}">Bezárás</button>`));
+    else r.push(drow('warn', `${esc(c.label)} fut`, 'Lefoglalja az eszközeit, így az OpenRGB nem éri el őket. Zárd be (és kapcsold ki az automatikus indulását), majd keress újra.', `<button class="mini-btn on" data-d="close" data-p="${esc(c.pattern)}">Bezárás</button>`));
+  }
+  // 5) Windows Dynamic Lighting, Razer, SteelSeries
+  const x = D.extra || {};
+  if (win) r.push(drow(x.wdl_count ? 'ok' : 'info', `Windows Dynamic Lighting: ${x.wdl_count || 0} eszköz`, x.wdl_count ? 'A Windows a háttérben futó vezérlőt a Gépház → Személyre szabás → Dinamikus világítás alatt választja ki; ha villog vagy nem vált, ott kapcsold ki a Windows saját effektjét.' : 'Az újabb billentyűzetek, egerek és headsetek a Windows 11 szabványos világításán is látszanak.'));
+  r.push(drow(x.razer ? 'ok' : 'info', `Razer Chroma: ${x.razer ? 'kapcsolódva' : 'nem fut'}`, x.razer ? 'A Synapse-ban lévő összes Razer eszköz együtt vezérelhető.' : 'Razer eszközökhöz: vagy az OpenRGB kezeli őket közvetlenül, vagy indítsd el a Razer Synapse-t.'));
+  r.push(drow(x.steelseries ? 'ok' : 'info', `SteelSeries GG: ${x.steelseries ? 'kapcsolódva' : 'nem fut'}`, x.steelseries ? 'A GG-ben lévő SteelSeries eszközök a GlassLights effektjeit kapják.' : 'SteelSeries eszközökhöz: vagy az OpenRGB kezeli őket, vagy indítsd el a SteelSeries GG-t.'));
+  // 6) hálózati fények
+  r.push(drow('info', 'Philips Hue, Nanoleaf, WLED, LED vezérlők hálózaton', 'Ezeket egyszer az OpenRGB ablakában kell hozzáadni (Settings fül), utána itt is megjelennek.', ST && ST.installed ? '<button class="mini-btn" data-d="gui">OpenRGB ablak</button>' : ''));
+  $('#diagList').innerHTML = r.join('');
+}
+const adminNow = () => !!(D && D.server_elevated) || !!(ST && ST.task);
+$('#diagList').onclick = e => {
+  const b = e.target.closest('[data-d]'); if (!b) return;
+  busy(b, async () => {
+    try {
+      switch (b.dataset.d) {
+        case 'install': await load(await api.call('rgb_install')); toast('Az RGB motor frissítve', 'ok'); break;
+        case 'admin': await load(await api.call('rgb_restart', { admin: true })); toast('Az RGB motor rendszergazdaként fut', 'ok'); break;
+        case 'pawnio': await api.call('rgb_pawnio'); toast('PawnIO telepítve – az RGB motor újraindul', 'ok'); await load(await api.call('rgb_restart', { admin: true })); break;
+        case 'close': await api.call('rgb_close_app', { pattern: b.dataset.p }); toast('Bezárva – újrakeresés…', 'ok'); await load(await api.call('rgb_restart', { admin: adminNow() })); break;
+        case 'gui': await load(await api.call('rgb_restart', { admin: adminNow(), gui: true })); toast('Az OpenRGB ablaka a tálca ikonjáról nyitható', 'ok'); break;
+      }
+    } catch (er) { toast(errText(er), 'bad'); }
+    diag();
+  });
+};
+$('#fullRescan').onclick = e => busy(e.currentTarget, async () => {
+  try {
+    if (ST && ST.installed) await load(await api.call('rgb_restart', { admin: adminNow() }));
+    else await load(await api.call('rgb_refresh'));
+    toast('Újrakeresés elindítva – az eszközök menet közben jelennek meg', 'ok');
+  } catch (er) { toast(errText(er), 'bad'); }
+  diag();
+});
+$('#orgbGui').onchange = async e => {
+  const on = e.target.checked;
+  try { await load(await api.call('rgb_restart', { admin: adminNow(), gui: on })); } catch (er) { e.target.checked = !on; toast(errText(er), 'bad'); }
+};
 onActive(on => { if (on) load(); });
 
 /* indulás: ha már fut egy OpenRGB szerver, csendben rákapcsolódunk */
