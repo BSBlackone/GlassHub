@@ -107,7 +107,15 @@ fn main() {
     let hidden = std::env::args().any(|a| a == "--hidden" || a == "--minimized");
     tauri::Builder::default()
         // második indításkor a már futó ablak jön elő
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| key::show_main(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            key::show_main(app);
+            // Windowson a glasshub:// linket a második indítás parancssori argumentumként kapja – továbbadjuk a kezelőnek
+            for a in args.iter() {
+                if a.starts_with("glasshub://") {
+                    hub::handle_link(app, a);
+                }
+            }
+        }))
         // glasshub:// linkek (pl. a GlassBrowser YouTube letöltés gombja); a második indítás linkjét az egypéldányos bővítmény adja át
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
