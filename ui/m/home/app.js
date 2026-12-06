@@ -1,5 +1,7 @@
 // GlassHub kezdőlap: a részek áttekintése, közös címjegyzék, beállítások és saját frissítés
 'use strict';
+// ezek a fülek csak első megnyitáskor töltődnek be (shell.js LAZY)
+const LAZY_MODS = new Set(['status', 'fps', 'library', 'lights', 'cleaner', 'driver', 'splitter']);
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const TAURI = window.__TAURI__;
@@ -116,7 +118,11 @@ function confirmBox(title, text, yes = 'Igen') {
   return new Promise(res => {
     const m = $('#confirmModal');
     $('#cfTitle').textContent = title; $('#cfText').textContent = text; $('#cfYes').textContent = yes;
-    const done = v => { closeModal(m); res(v); };
+    let settled = false;
+    const done = v => { if (settled) return; settled = true; m.removeEventListener('pointerdown', bg); closeModal(m); res(v); };
+    // háttérre kattintva is záruljon le a kérdés (különben a Promise örökre függőben marad)
+    const bg = e => { if (e.target === m) done(false); };
+    m.addEventListener('pointerdown', bg);
     $('#cfYes').onclick = () => done(true); $('#cfNo').onclick = () => done(false);
     openModal(m);
   });
@@ -274,6 +280,7 @@ function renderMods() {
     else if (st.ok) badge = `<span class="badge run"><i></i>${esc(st.text || 'Kapcsolódva')}</span>`;
     else if (st.bad) badge = `<span class="badge off"><i></i>${esc(st.text || 'Nincs kapcsolat')}</span>`;
     else if (st.text) badge = `<span class="badge ok"><i></i>${esc(st.text)}</span>`;
+    else if (LAZY_MODS.has(m.id)) badge = `<span class="badge off"><i></i>Készenlétben</span>`;
     else badge = `<span class="badge off"><i></i>Betöltés…</span>`;
     const html = `
       <div class="app-top">

@@ -75,9 +75,20 @@ pub fn local_active() -> bool {
     now_ms().saturating_sub(LAST_LOCAL.load(Ordering::Relaxed)) < LOCAL_PRIORITY_MS
 }
 
-/// Helyi bemenet figyelése (alacsony szintű hookok külön szálon)
-pub fn start_local_watch() {
-    sys::start_hooks();
+/// Utolsó távoli (néző felőli) esemény / állapotlekérés ideje (ms)
+static LAST_REMOTE: AtomicU64 = AtomicU64::new(0);
+/// Ennyi tétlenség után a helyi figyelés (alacsony szintű hookok) leáll
+const WATCH_IDLE_MS: u64 = 60_000;
+
+/// Helyi bemenet figyelése (alacsony szintű egér/billentyű hookok külön szálon) – csak megosztás vagy
+/// távvezérlés közben fut: a rendszerszintű hook minden egérmozdulatnál meghívódik, ezért tétlenül
+/// (pl. játék közben) nem akarjuk, hogy a GlassHub beleszóljon a bemenet késleltetésébe.
+fn touch_remote() {
+    LAST_REMOTE.store(now_ms(), Ordering::Relaxed);
+    sys::ensure_hooks();
+}
+fn watch_idle() -> bool {
+    now_ms().saturating_sub(LAST_REMOTE.load(Ordering::Relaxed)) > WATCH_IDLE_MS
 }
 
 #[derive(Serialize)]
@@ -86,6 +97,7 @@ pub struct Status {
     pub local_active: bool,
 }
 pub fn status() -> Status {
+    touch_remote();
     Status { cursor: sys::cursor_monitor(), local_active: local_active() }
 }
 
@@ -100,6 +112,7 @@ pub fn set_target(t: Target) {
 }
 
 pub fn handle(ev: InputEvent) {
+    touch_remote();
     let mut st = STATE.lock().unwrap();
     // A fő gép felhasználójának elsőbbsége van: amíg helyben mozgatják az egeret / gépelnek,
     // a néző mozdulatait eldobjuk (az elengedéseket viszont mindig átengedjük, hogy semmi ne ragadjon be).
@@ -314,19 +327,34 @@ mod sys {
         }
         CallNextHookEx(std::ptr::null_mut(), code, wp, lp)
     }
-    pub fn start_hooks() {
-        std::thread::spawn(|| unsafe {
+    static HOOKS_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    pub fn ensure_hooks() {
+        use std::sync::atomic::Ordering;
+        if HOOKS_ON.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let r = std::thread::Builder::new().name("gs-localwatch".into()).spawn(|| unsafe {
             let hm = windows_sys::Win32::System::LibraryLoader::GetModuleHandleW(std::ptr::null());
             let m = SetWindowsHookExW(WH_MOUSE_LL, Some(ll_mouse), hm, 0);
             let k = SetWindowsHookExW(WH_KEYBOARD_LL, Some(ll_kbd), hm, 0);
+            // 5 mp-enként ellenőrizzük, kell-e még a figyelés
+            let timer = SetTimer(std::ptr::null_mut(), 0, 5000, None);
             let mut msg: MSG = zeroed();
             while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                if msg.message == WM_TIMER && super::watch_idle() {
+                    break;
+                }
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
+            HOOKS_ON.store(false, Ordering::SeqCst);
+            KillTimer(std::ptr::null_mut(), timer);
             if !m.is_null() { UnhookWindowsHookEx(m); }
             if !k.is_null() { UnhookWindowsHookEx(k); }
         });
+        if r.is_err() {
+            HOOKS_ON.store(false, Ordering::SeqCst);
+        }
     }
 
     pub fn cursor_monitor() -> Option<u32> {
@@ -386,6 +414,6 @@ mod sys {
         vec![Monitor { id: 0, name: "DISPLAY1".into(), rect: Rect { x: 0, y: 0, w: 1920, h: 1080 }, primary: true }]
     }
     pub fn window_rect(_h: i64) -> Option<Rect> { None }
-    pub fn start_hooks() {}
+    pub fn ensure_hooks() {}
     pub fn cursor_monitor() -> Option<u32> { Some(0) }
 }

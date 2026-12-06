@@ -13,7 +13,7 @@ fn path(key: &str) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub fn n_store_get(key: String) -> Result<Option<String>, String> {
+pub async fn n_store_get(key: String) -> Result<Option<String>, String> {
     match std::fs::read_to_string(path(&key)?) {
         Ok(s) => Ok(Some(s)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -21,7 +21,7 @@ pub fn n_store_get(key: String) -> Result<Option<String>, String> {
     }
 }
 #[tauri::command]
-pub fn n_store_set(key: String, value: String) -> Result<(), String> {
+pub async fn n_store_set(key: String, value: String) -> Result<(), String> {
     let p = path(&key)?;
     std::fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
     let tmp = p.with_extension("tmp");
@@ -29,7 +29,7 @@ pub fn n_store_set(key: String, value: String) -> Result<(), String> {
     std::fs::rename(&tmp, &p).map_err(|e| e.to_string())
 }
 #[tauri::command]
-pub fn n_store_del(key: String) -> Result<(), String> {
+pub async fn n_store_del(key: String) -> Result<(), String> {
     match std::fs::remove_file(path(&key)?) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
         _ => Ok(()),

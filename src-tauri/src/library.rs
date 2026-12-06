@@ -478,11 +478,21 @@ pub fn setup(app: &tauri::App) {
         let mut tick = 0u64;
         loop {
             let games = GAMES.lock().unwrap().clone();
-            let dirs: Vec<(String, String)> = games.iter().filter(|g| g.dir.len() > 6).map(|g| (g.id.clone(), g.dir.to_lowercase().trim_end_matches(['\\', '/']).to_string() + std::path::MAIN_SEPARATOR_STR)).collect();
+            // (azonosító, minta, pontos egyezés?) – a saját .exe-vel felvett játéknál magát a programot
+            // figyeljük, ne a mappáját (az lehet pl. az Asztal, amiből bármi indulhat)
+            let pats: Vec<(String, String, bool)> = games
+                .iter()
+                .filter_map(|g| {
+                    if g.platform == "custom" && g.exe.to_lowercase().ends_with(".exe") {
+                        return Some((g.id.clone(), g.exe.to_lowercase(), true));
+                    }
+                    (g.dir.len() > 6).then(|| (g.id.clone(), g.dir.to_lowercase().trim_end_matches(['\\', '/']).to_string() + std::path::MAIN_SEPARATOR_STR, false))
+                })
+                .collect();
             let procs = proc_paths();
             let mut now_running = Vec::new();
-            for (id, d) in &dirs {
-                if procs.iter().any(|p| p.starts_with(d.as_str())) {
+            for (id, pat, exact) in &pats {
+                if procs.iter().any(|p| if *exact { p == pat } else { p.starts_with(pat.as_str()) }) {
                     now_running.push(id.clone());
                 }
             }
@@ -569,7 +579,10 @@ pub fn l_set_meta(id: String, fav: Option<bool>, hidden: Option<bool>, cover: Op
     Ok(())
 }
 #[tauri::command]
-pub fn l_add_custom(name: String, exe: String) -> Result<Vec<Value>, String> {
+pub async fn l_add_custom(name: String, exe: String) -> Result<Vec<Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || add_custom(name, exe)).await.map_err(|e| e.to_string())?
+}
+fn add_custom(name: String, exe: String) -> Result<Vec<Value>, String> {
     if !Path::new(&exe).exists() {
         return Err("a program nem található".into());
     }

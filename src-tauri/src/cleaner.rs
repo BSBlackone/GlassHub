@@ -143,6 +143,7 @@ fn recycle_empty() -> bool {
 
 fn spec_size(s: &Spec) -> (u64, u64) {
     match s {
+        Spec::Dir(p, _) if !p.is_absolute() => (0, 0),
         Spec::Dir(p, age) => crate::winutil::dir_size(p, *age),
         Spec::Files(d, pre, suf) => {
             let mut r = (0, 0);
@@ -168,7 +169,9 @@ fn spec_size(s: &Spec) -> (u64, u64) {
 /// a mappa tartalmának törlése; (felszabadított bájt, törölt fájl, sikertelen)
 fn clean_dir(root: &Path, min_age: u64) -> (u64, u64, u64) {
     let (mut freed, mut n, mut fail) = (0u64, 0u64, 0u64);
-    if !root.is_dir() || root.parent().is_none() {
+    // biztonság: csak abszolút, nem gyökér mappa (ha egy környezeti változó üres, a relatív út a
+    // program mappájára mutatna)
+    if !root.is_absolute() || !root.is_dir() || root.parent().is_none() || root.components().count() < 3 {
         return (0, 0, 0);
     }
     let now = std::time::SystemTime::now();
@@ -186,7 +189,12 @@ fn clean_dir(root: &Path, min_age: u64) -> (u64, u64, u64) {
             }
             if ft.is_dir() {
                 walk(&p, min_age, now, acc);
-                let _ = std::fs::remove_dir(&p); // csak ha üres lett
+                // csak ha üres lett – és korhatárnál (pl. Temp) csak a régi mappát: egy éppen futó program
+                // frissen létrehozott (még üres) munkamappáját nem vesszük ki alóla
+                let old_enough = min_age == 0 || e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| now.duration_since(t).ok()).map(|d| d.as_secs() >= min_age).unwrap_or(false);
+                if old_enough {
+                    let _ = std::fs::remove_dir(&p);
+                }
                 continue;
             }
             let Ok(m) = e.metadata() else { continue };
@@ -227,6 +235,9 @@ fn clean_spec(s: &Spec) -> (u64, u64, u64) {
         Spec::Dir(p, age) => clean_dir(p, *age),
         Spec::Files(d, pre, suf) => {
             let mut r = (0, 0, 0);
+            if !d.is_absolute() {
+                return r;
+            }
             if let Ok(rd) = std::fs::read_dir(d) {
                 for e in rd.flatten() {
                     let n = e.file_name().to_string_lossy().to_lowercase();
@@ -375,7 +386,7 @@ pub async fn cl_scan() -> Vec<Value> {
                 let mut exists = false;
                 for s in &c.specs {
                     match s {
-                        Spec::Dir(p, _) | Spec::Files(p, _, _) => exists |= p.exists(),
+                        Spec::Dir(p, _) | Spec::Files(p, _, _) => exists |= p.is_absolute() && p.exists(),
                         Spec::Recycle => exists = true,
                     }
                     let r = spec_size(s);
@@ -503,7 +514,11 @@ pub fn cl_reveal(path: String) -> Result<(), String> {
 }
 /// fájl a Lomtárba (nem végleges törlés)
 #[tauri::command]
-pub fn cl_trash(path: String) -> Result<(), String> {
+pub async fn cl_trash(path: String) -> Result<(), String> {
+    // a PowerShell indítása ~0,5–1 mp: háttérszálon, hogy a felület ne akadjon meg
+    tauri::async_runtime::spawn_blocking(move || trash(path)).await.map_err(|e| e.to_string())?
+}
+fn trash(path: String) -> Result<(), String> {
     #[cfg(windows)]
     {
         let script = format!("Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile({}, 'OnlyErrorDialogs', 'SendToRecycleBin')", crate::winutil::ps_quote(&path));

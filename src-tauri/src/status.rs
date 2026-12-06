@@ -13,6 +13,8 @@ struct Sampler {
     last_procs: AtomicU64,
     running: AtomicBool,
     ping_ms: AtomicU64,
+    /// mérési kör sorszáma: a ping szál kilép, ha új kör indult (ne halmozódjanak a szálak)
+    gen: AtomicU64,
 }
 fn s() -> &'static Sampler {
     static S: OnceLock<Sampler> = OnceLock::new();
@@ -46,8 +48,9 @@ fn sampler_loop() {
     sys.refresh_cpu_usage();
     sys.refresh_memory();
     // ping: kis TCP kapcsolódás az 1.1.1.1:443-ra 5 mp-enként, külön szálon
-    std::thread::spawn(|| {
-        while s().running.load(Ordering::Relaxed) {
+    let gen = st.gen.fetch_add(1, Ordering::SeqCst) + 1;
+    std::thread::spawn(move || {
+        while s().running.load(Ordering::Relaxed) && s().gen.load(Ordering::Relaxed) == gen {
             let t = Instant::now();
             let ok = std::net::TcpStream::connect_timeout(&"1.1.1.1:443".parse().unwrap(), Duration::from_millis(1500)).is_ok();
             s().ping_ms.store(if ok { t.elapsed().as_millis().max(1) as u64 } else { 0 }, Ordering::Relaxed);
@@ -77,7 +80,7 @@ fn sampler_loop() {
         if want_procs && tick % 2 == 0 {
             sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_cpu().with_memory());
         }
-        let gpus = gpu.sample();
+        let gpus = gpu.sample(tick);
         let ncpu = sys.cpus().len().max(1) as f32;
 
         let temps: Vec<Value> = comps
@@ -304,8 +307,18 @@ pub mod gpu {
         power: Option<NvU32>,
         fan: Option<NvU32>,
         clock: Option<NvClock>,
+        shutdown: Option<NvInit>,
     }
     unsafe impl Send for Nvml {}
+    impl Drop for Nvml {
+        fn drop(&mut self) {
+            if let Some(f) = self.shutdown {
+                unsafe {
+                    f();
+                }
+            }
+        }
+    }
     fn nvml() -> Option<Nvml> {
         use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
         unsafe {
@@ -350,6 +363,7 @@ pub mod gpu {
                 power: f("nvmlDeviceGetPowerUsage").map(|p| std::mem::transmute(p)),
                 fan: f("nvmlDeviceGetFanSpeed").map(|p| std::mem::transmute(p)),
                 clock: f("nvmlDeviceGetClockInfo").map(|p| std::mem::transmute(p)),
+                shutdown: f("nvmlShutdown").map(|p| std::mem::transmute(p)),
             })
         }
     }
@@ -377,6 +391,15 @@ pub mod gpu {
                 Some(Pdh { q, eng, mem })
             }
         }
+    }
+    impl Drop for Pdh {
+        fn drop(&mut self) {
+            unsafe {
+                PdhCloseQuery(self.q);
+            }
+        }
+    }
+    impl Pdh {
         fn array(&self, c: isize, fmt: u32) -> Vec<(String, f64)> {
             let mut out = Vec::new();
             if c == 0 {
@@ -440,13 +463,21 @@ pub mod gpu {
         adapters: Vec<Adapter>,
         pdh: Option<Pdh>,
         nv: Option<Nvml>,
+        last: HashMap<String, (f64, u64)>,
     }
     impl Gpu {
         pub fn new() -> Gpu {
-            Gpu { adapters: list(), pdh: Pdh::new(), nv: nvml() }
+            Gpu { adapters: list(), pdh: Pdh::new(), nv: nvml(), last: HashMap::new() }
         }
-        pub fn sample(&mut self) -> Vec<Value> {
-            let p = self.pdh.as_ref().map(|p| p.sample()).unwrap_or_default();
+        pub fn sample(&mut self, tick: u64) -> Vec<Value> {
+            // a "GPU Engine" számláló folyamatonként és motoronként külön példány (sok száz is lehet):
+            // a lekérdezése drága, ezért 2 mp-enként frissítjük (a PDH úgyis a két mérés közti átlagot adja)
+            if tick % 2 == 0 || self.last.is_empty() {
+                if let Some(p) = self.pdh.as_ref() {
+                    self.last = p.sample();
+                }
+            }
+            let p = &self.last;
             let mut out = Vec::new();
             for a in &self.adapters {
                 let key = format!("0x{:08x}_0x{:08x}", a.luid.0 as u32, a.luid.1);
@@ -522,7 +553,7 @@ pub mod gpu {
         pub fn new() -> Gpu {
             Gpu(0, vec![])
         }
-        pub fn sample(&mut self) -> Vec<Value> {
+        pub fn sample(&mut self, _tick: u64) -> Vec<Value> {
             // az ioreg futtatása nem ingyenes: 2 mp-enként
             self.0 += 1;
             if self.0 % 2 == 1 || self.1.is_empty() {
@@ -544,7 +575,7 @@ pub mod gpu {
         pub fn new() -> Gpu {
             Gpu
         }
-        pub fn sample(&mut self) -> Vec<Value> {
+        pub fn sample(&mut self, _tick: u64) -> Vec<Value> {
             vec![]
         }
     }

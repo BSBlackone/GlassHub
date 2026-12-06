@@ -82,6 +82,10 @@ async fn fetch_to(m: &Mgr, url: &str, dst: &std::path::Path, label: &str, run: O
     }
     f.flush().await.map_err(|e| e.to_string())?;
     drop(f);
+    if total > 0 && got != total {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("{label} letöltése hiányos ({got} / {total} bájt) – próbáld újra"));
+    }
     let _ = std::fs::remove_file(dst);
     std::fs::rename(&tmp, dst).map_err(|e| e.to_string())?;
     m.ev("tool:progress", serde_json::json!({ "label": label, "done": total, "total": total, "finished": true }));
@@ -93,8 +97,23 @@ static TOOL_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 pub async fn ensure_ytdlp(m: &Mgr, run: Option<&Run>) -> Result<PathBuf, String> {
     let _g = TOOL_LOCK.lock().await;
     let p = ytdlp_path();
+    let mark = bin_dir().join("yt-dlp.checked");
     if !p.is_file() {
         fetch_to(m, YTDLP_URL, &p, "yt-dlp", run).await?;
+        let _ = std::fs::write(&mark, b"");
+        return Ok(p);
+    }
+    // a YouTube gyakran változik, a régi yt-dlp ilyenkor nem tud letölteni: naponta egyszer frissítjük
+    let stale = std::fs::metadata(&mark).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map(|d| d.as_secs() > 86_400).unwrap_or(true);
+    if stale {
+        if let Some(r) = run {
+            r.set_phase(Some("yt-dlp frissítése…"));
+        }
+        match tokio::time::timeout(std::time::Duration::from_secs(60), cmd(&p).arg("-U").output()).await {
+            Ok(Ok(o)) => log::info!("yt-dlp -U: {}", String::from_utf8_lossy(&o.stdout).lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("")),
+            _ => log::warn!("yt-dlp frissítés nem sikerült"),
+        }
+        let _ = std::fs::write(&mark, b"");
     }
     Ok(p)
 }

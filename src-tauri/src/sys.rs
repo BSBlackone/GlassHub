@@ -1,15 +1,9 @@
-// Windows rendszerhívások: futó folyamatok listája és .exe fájlverzió
+// Windows rendszerhívások: futó folyamatok listája
 #[cfg(windows)]
 mod imp {
-    use std::ffi::c_void;
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, VS_FIXEDFILEINFO};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
     use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
-
-    fn wide(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(std::iter::once(0)).collect()
-    }
 
     /// (pid, teljes elérési út) párok
     pub fn processes() -> Vec<(u32, String)> {
@@ -43,43 +37,12 @@ mod imp {
         }
         out
     }
-
-    /// a Tauri a tauri.conf.json verzióját írja a ProductVersion mezőbe
-    pub fn file_version(path: &str) -> Option<String> {
-        unsafe {
-            let w = wide(path);
-            let mut handle = 0u32;
-            let size = GetFileVersionInfoSizeW(w.as_ptr(), &mut handle);
-            if size == 0 {
-                return None;
-            }
-            let mut buf = vec![0u8; size as usize];
-            if GetFileVersionInfoW(w.as_ptr(), 0, size, buf.as_mut_ptr() as *mut c_void) == 0 {
-                return None;
-            }
-            let mut p: *mut c_void = std::ptr::null_mut();
-            let mut len = 0u32;
-            let root = wide("\\");
-            if VerQueryValueW(buf.as_ptr() as *const c_void, root.as_ptr(), &mut p, &mut len) == 0 || p.is_null() {
-                return None;
-            }
-            let fi = &*(p as *const VS_FIXEDFILEINFO);
-            if fi.dwSignature != 0xFEEF04BD {
-                return None;
-            }
-            let (ms, ls) = (fi.dwProductVersionMS, fi.dwProductVersionLS);
-            Some(format!("{}.{}.{}", ms >> 16, ms & 0xFFFF, ls >> 16))
-        }
-    }
 }
 
 #[cfg(not(windows))]
 mod imp {
     pub fn processes() -> Vec<(u32, String)> {
         Vec::new()
-    }
-    pub fn file_version(_path: &str) -> Option<String> {
-        None
     }
 }
 

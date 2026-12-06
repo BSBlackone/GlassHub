@@ -63,7 +63,7 @@ fn store_path(key: &str) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub fn p_store_get(key: String) -> Result<Option<String>, String> {
+pub async fn p_store_get(key: String) -> Result<Option<String>, String> {
     match std::fs::read_to_string(store_path(&key)?) {
         Ok(s) => Ok(Some(s)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -71,7 +71,7 @@ pub fn p_store_get(key: String) -> Result<Option<String>, String> {
     }
 }
 #[tauri::command]
-pub fn p_store_set(key: String, value: String) -> Result<(), String> {
+pub async fn p_store_set(key: String, value: String) -> Result<(), String> {
     let p = store_path(&key)?;
     std::fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
     let tmp = p.with_extension("tmp");
@@ -79,7 +79,7 @@ pub fn p_store_set(key: String, value: String) -> Result<(), String> {
     std::fs::rename(&tmp, &p).map_err(|e| e.to_string())
 }
 #[tauri::command]
-pub fn p_store_del(key: String) -> Result<(), String> {
+pub async fn p_store_del(key: String) -> Result<(), String> {
     match std::fs::remove_file(store_path(&key)?) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
         _ => Ok(()),
@@ -97,8 +97,9 @@ pub fn p_info() -> serde_json::Value {
 }
 
 /// nyers bájtok írása: fejlécek x-path (relatív út), x-off (bájt eltolás; 0 = új fájl)
+/// (aszinkron: a nagy hangfájlok írása ne a fő szálat fogja)
 #[tauri::command]
-pub fn p_write(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+pub async fn p_write(request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
         return Err("nyers adat kell".into());
     };
@@ -115,7 +116,7 @@ pub fn p_write(request: tauri::ipc::Request<'_>) -> Result<(), String> {
 
 /// fájl egy részének olvasása (megosztáskor küldjük darabokban)
 #[tauri::command]
-pub fn p_read(path: String, off: u64, len: u64) -> Result<tauri::ipc::Response, String> {
+pub async fn p_read(path: String, off: u64, len: u64) -> Result<tauri::ipc::Response, String> {
     let mut f = std::fs::File::open(rel(&path)?).map_err(|e| e.to_string())?;
     f.seek(SeekFrom::Start(off)).map_err(|e| e.to_string())?;
     let mut buf = Vec::with_capacity(len.min(16 << 20) as usize);
@@ -124,7 +125,7 @@ pub fn p_read(path: String, off: u64, len: u64) -> Result<tauri::ipc::Response, 
 }
 
 #[tauri::command]
-pub fn p_list(path: String) -> Result<Vec<serde_json::Value>, String> {
+pub async fn p_list(path: String) -> Result<Vec<serde_json::Value>, String> {
     let d = rel(&path)?;
     let mut out = vec![];
     let Ok(rd) = std::fs::read_dir(&d) else { return Ok(out) };
@@ -156,7 +157,7 @@ pub async fn p_sha(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn p_delete(path: String) -> Result<(), String> {
+pub async fn p_delete(path: String) -> Result<(), String> {
     let p = rel(&path)?;
     let r = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
     match r {
@@ -166,7 +167,7 @@ pub fn p_delete(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn p_rename(from: String, to: String) -> Result<(), String> {
+pub async fn p_rename(from: String, to: String) -> Result<(), String> {
     let (a, b) = (rel(&from)?, rel(&to)?);
     std::fs::create_dir_all(b.parent().unwrap()).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(&b);
@@ -313,7 +314,7 @@ pub fn p_model_cancel() {
 }
 
 #[tauri::command]
-pub fn p_model_del(name: String) -> Result<(), String> {
+pub async fn p_model_del(name: String) -> Result<(), String> {
     let p = model_path(&name)?;
     let _ = std::fs::remove_file(p.with_extension("part"));
     match std::fs::remove_file(p) {

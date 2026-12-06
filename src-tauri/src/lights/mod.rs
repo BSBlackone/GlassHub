@@ -64,6 +64,14 @@ impl Default for Settings {
     }
 }
 
+/// az eszközlista / beállítások változásszámlálója: az effekt szál csak változáskor másolja le őket
+static DEV_GEN: AtomicU64 = AtomicU64::new(0);
+static SET_GEN: AtomicU64 = AtomicU64::new(0);
+fn set_devices(d: Vec<Device>) {
+    *l().devices.lock().unwrap() = d;
+    DEV_GEN.fetch_add(1, Ordering::SeqCst);
+}
+
 struct L {
     client: Mutex<Option<Client>>,
     devices: Mutex<Vec<Device>>,
@@ -122,7 +130,23 @@ fn find_exe(root: &std::path::Path) -> Option<PathBuf> {
     }
     None
 }
+/// az OpenRGB helye – gyorsítótárazva (a keresés mappabejárás; a felület állapotlekérése sokszor kéri)
+static EXE_CACHE: Mutex<Option<(Instant, Option<PathBuf>)>> = Mutex::new(None);
 fn exe_path() -> Option<PathBuf> {
+    let mut g = EXE_CACHE.lock().unwrap();
+    if let Some((t, p)) = g.as_ref() {
+        if t.elapsed() < Duration::from_secs(30) && p.as_ref().map(|p| p.exists()).unwrap_or(true) {
+            return p.clone();
+        }
+    }
+    let p = find_exe_now();
+    *g = Some((Instant::now(), p.clone()));
+    p
+}
+fn forget_exe() {
+    *EXE_CACHE.lock().unwrap() = None;
+}
+fn find_exe_now() -> Option<PathBuf> {
     if let Some(p) = find_exe(&crate::winutil::tools_dir().join("OpenRGB")) {
         return Some(p);
     }
@@ -137,7 +161,7 @@ fn connect() -> Result<(), String> {
     };
     let mut c = Client::connect(&host, port)?;
     let devs = c.devices()?;
-    *l().devices.lock().unwrap() = devs;
+    set_devices(devs);
     *l().client.lock().unwrap() = Some(c);
     l().error.lock().unwrap().clear();
     watch_devices();
@@ -177,7 +201,7 @@ fn reload_devices() -> Result<(), String> {
     let c = g.as_mut().ok_or("nincs kapcsolat")?;
     match c.devices() {
         Ok(d) => {
-            *l().devices.lock().unwrap() = d;
+            set_devices(d);
             Ok(())
         }
         Err(e) => {
@@ -354,8 +378,15 @@ fn run_effect() {
         let mut temp = (0.0, 0.0, 0.0);
         let mut last_temp = Instant::now() - Duration::from_secs(10);
         let mut last_poll = Instant::now();
+        let (mut s, mut s_gen) = (l().settings.lock().unwrap().clone(), SET_GEN.load(Ordering::SeqCst));
+        let (mut devs, mut d_gen) = (l().devices.lock().unwrap().clone(), DEV_GEN.load(Ordering::SeqCst));
         while l().gen.load(Ordering::SeqCst) == gen {
-            let s = l().settings.lock().unwrap().clone();
+            // 30 kép/mp mellett ne másoljuk le minden képkockánál a beállításokat és az eszközlistát
+            let sg = SET_GEN.load(Ordering::SeqCst);
+            if sg != s_gen {
+                s = l().settings.lock().unwrap().clone();
+                s_gen = sg;
+            }
             let anim = animated(&s.effect);
             // eszközlista változás (OpenRGB jelzés, újonnan bedugott eszköz)
             if last_poll.elapsed() > Duration::from_secs(2) {
@@ -364,15 +395,14 @@ fn run_effect() {
                 if let Some(c) = l().client.lock().unwrap().as_mut() {
                     if c.poll_changed() {
                         if let Ok(d) = c.devices() {
-                            *l().devices.lock().unwrap() = d;
+                            set_devices(d);
                             custom_done.clear();
                             changed = true;
                         }
                     }
                 }
-                if extra::refresh_if_stale() {
-                    changed = true;
-                }
+                // a Dynamic Lighting / Razer / SteelSeries újrakeresése külön szálon fut (ne akadjon meg az animáció)
+                extra::refresh_if_stale_bg();
                 if changed {
                     last_static = Instant::now() - Duration::from_secs(60);
                     notify();
@@ -386,7 +416,11 @@ fn run_effect() {
                 temp = temp_color(&s.temp_src);
                 last_temp = Instant::now();
             }
-            let devs = l().devices.lock().unwrap().clone();
+            let dg = DEV_GEN.load(Ordering::SeqCst);
+            if dg != d_gen {
+                devs = l().devices.lock().unwrap().clone();
+                d_gen = dg;
+            }
             let t = t0.elapsed().as_secs_f32();
             {
                 let mut g = l().client.lock().unwrap();
@@ -467,6 +501,7 @@ fn apply_hw(k: &str, hm: &HwMode, save: bool) -> Result<(), String> {
 }
 
 fn save_settings() {
+    SET_GEN.fetch_add(1, Ordering::SeqCst);
     let s = l().settings.lock().unwrap().clone();
     let _ = crate::winutil::save_json(&settings_path(), &s);
 }
@@ -514,17 +549,28 @@ pub fn shutdown() {
     }
 }
 
+/// van-e ütemezett feladat (schtasks.exe indítása ~100–300 ms: az eredményt 60 mp-ig megjegyezzük)
+static TASK_CACHE: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
 fn task_exists() -> bool {
-    #[cfg(windows)]
-    {
-        crate::winutil::hidden(std::process::Command::new("schtasks.exe").args(["/Query", "/TN", TASK])).output().map(|o| o.status.success()).unwrap_or(false)
+    if let Some((t, v)) = *TASK_CACHE.lock().unwrap() {
+        if t.elapsed() < Duration::from_secs(60) {
+            return v;
+        }
     }
+    #[cfg(windows)]
+    let v = crate::winutil::hidden(std::process::Command::new("schtasks.exe").args(["/Query", "/TN", TASK])).output().map(|o| o.status.success()).unwrap_or(false);
     #[cfg(not(windows))]
-    false
+    let v = false;
+    *TASK_CACHE.lock().unwrap() = Some((Instant::now(), v));
+    v
+}
+fn forget_task() {
+    *TASK_CACHE.lock().unwrap() = None;
 }
 
 /* ---------- parancsok ---------- */
 fn state_json() -> Value {
+    let exe = exe_path();
     let devs = l().devices.lock().unwrap().clone();
     let s = l().settings.lock().unwrap().clone();
     let server_proto = l().client.lock().unwrap().as_ref().map(|c| c.server_proto);
@@ -546,8 +592,8 @@ fn state_json() -> Value {
         "version": installed_version(),
         "latest": *l().latest.lock().unwrap(),
         "gui": l().gui.load(Ordering::SeqCst),
-        "installed": exe_path().is_some(),
-        "exe": exe_path().map(|p| p.display().to_string()),
+        "installed": exe.is_some(),
+        "exe": exe.map(|p| p.display().to_string()),
         "connected": connected(),
         "running": l().running.load(Ordering::SeqCst),
         "error": *l().error.lock().unwrap(),
@@ -559,9 +605,10 @@ fn state_json() -> Value {
     })
 }
 
+// aszinkron: a fő szálat (ablak, felület) nem tartja fel a lemez/folyamat lekérdezés
 #[tauri::command]
-pub fn rgb_state() -> Value {
-    state_json()
+pub async fn rgb_state() -> Value {
+    tauri::async_runtime::spawn_blocking(state_json).await.unwrap_or(Value::Null)
 }
 
 #[tauri::command]
@@ -702,6 +749,7 @@ pub async fn rgb_install(app: tauri::AppHandle) -> Result<Value, String> {
         }
         let _ = std::fs::write(version_file(), &t2);
         let _ = std::fs::remove_file(&z2);
+        forget_exe();
         Ok(())
     })
     .await
@@ -949,6 +997,7 @@ pub fn rgb_set(app: tauri::AppHandle, settings: Settings) -> Result<(), String> 
         *s = settings;
         r
     };
+    SET_GEN.fetch_add(1, Ordering::SeqCst);
     save_settings();
     if (connected() || !extra::devices().is_empty()) && (restart || !l().running.load(Ordering::SeqCst)) {
         run_effect();
@@ -1022,10 +1071,11 @@ pub async fn rgb_autostart(on: bool) -> Result<Value, String> {
             format!("Unregister-ScheduledTask -TaskName {} -Confirm:$false -ErrorAction SilentlyContinue; exit 0", crate::winutil::ps_quote(TASK))
         };
         let code = tauri::async_runtime::spawn_blocking(move || crate::winutil::powershell_admin(&script, true)).await.map_err(|e| e.to_string())??;
+        forget_task();
         if code != 0 {
             return Err(format!("nem sikerült (kód {code})"));
         }
-        Ok(state_json())
+        Ok(tauri::async_runtime::spawn_blocking(state_json).await.unwrap_or(Value::Null))
     }
     #[cfg(not(windows))]
     {

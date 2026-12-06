@@ -132,7 +132,10 @@ if (TAURI && TAURI.event) {
   TAURI.event.listen('gh-alert', e => { const d = e.payload || {}; send('home', { type: 'toast', text: d.text || 'Hiba', kind: 'bad' }); if (d.to && FULL[d.to]) show(d.to); });
 }
 
-/* ---------- indulás: az utolsó fül azonnal, a többi rész kicsit később (a háttérben is futniuk kell) ---------- */
+/* ---------- indulás: az utolsó fül azonnal, a háttérben is futó részek kicsit később ----------
+   Az eszköz-fülek (Status, FPS, Library, Lights, Cleaner, Driver, Splitter) csak első megnyitáskor
+   töltődnek be: induláskor nem futtatnak keresést / PowerShellt, a háttérmunkájuk a Rust oldalon fut. */
+const LAZY = new Set(['status', 'fps', 'library', 'lights', 'cleaner', 'driver', 'splitter']);
 const first = safe(() => localStorage.getItem('hub.tab')) || 'home';
 show(first);
-setTimeout(() => { for (const m of MODS) load(m.id); }, 900);
+setTimeout(() => { for (const m of MODS) if (!LAZY.has(m.id)) load(m.id); }, 900);

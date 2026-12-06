@@ -166,29 +166,25 @@ impl Limiter {
         self.rate.load(Ordering::Relaxed)
     }
     pub async fn take(&self, n: usize) {
-        loop {
-            let rate = self.rate.load(Ordering::Relaxed) as f64;
-            if rate <= 0.0 {
-                return;
-            }
-            let wait = {
-                let mut g = self.st.lock().unwrap();
-                let now = Instant::now();
-                let el = now.duration_since(g.0).as_secs_f64();
-                g.0 = now;
-                // legfeljebb fél másodpercnyi "tartalék"
-                g.1 = (g.1 + el * rate).min(rate * 0.5).max(-rate);
-                if g.1 >= n as f64 {
-                    g.1 -= n as f64;
-                    return;
-                }
-                let need = n as f64 - g.1;
-                g.1 -= n as f64; // előre lefoglaljuk, így a várakozók sorban jönnek
-                need / rate
-            };
-            tokio::time::sleep(Duration::from_secs_f64(wait.min(2.0))).await;
+        let rate = self.rate.load(Ordering::Relaxed) as f64;
+        if rate <= 0.0 {
             return;
         }
+        let wait = {
+            let mut g = self.st.lock().unwrap();
+            let now = Instant::now();
+            let el = now.duration_since(g.0).as_secs_f64();
+            g.0 = now;
+            // legfeljebb fél másodpercnyi "tartalék"; a tartozás nincs korlátozva, így sok egyszerre
+            // várakozó kapcsolat (több letöltés × több szál) sem lépheti túl a beállított sebességet
+            g.1 = (g.1 + el * rate).min(rate * 0.5);
+            g.1 -= n as f64;
+            if g.1 >= 0.0 {
+                return;
+            }
+            -g.1 / rate
+        };
+        tokio::time::sleep(Duration::from_secs_f64(wait.min(10.0))).await;
     }
 }
 
@@ -210,6 +206,8 @@ impl SegLive {
 
 pub struct Run {
     pub cancel: AtomicBool,
+    /// a futás (task) befejeződött – az új futás csak ezután nyúl a részfájlhoz
+    pub finished: AtomicBool,
     pub segs: Mutex<Vec<Arc<SegLive>>>,
     pub active: AtomicU64,
     // videó (yt-dlp) állapota
@@ -223,6 +221,7 @@ impl Run {
     fn new() -> Arc<Self> {
         Arc::new(Run {
             cancel: AtomicBool::new(false),
+            finished: AtomicBool::new(false),
             segs: Mutex::new(Vec::new()),
             active: AtomicU64::new(0),
             v_done: AtomicU64::new(0),
@@ -589,24 +588,36 @@ impl Mgr {
 
     fn start(self: &Arc<Self>, id: u64) {
         let run = Run::new();
-        {
+        let prev = {
             let mut runs = self.runs.lock().unwrap();
-            if let Some(old) = runs.get(&id) {
-                // a régi futás még le sem állt (pl. gyors szünet→folytatás): megvárjuk
+            let prev = runs.insert(id, run.clone());
+            if let Some(old) = &prev {
+                // a régi futás még le sem állt (pl. gyors szünet→folytatás): leállítjuk és megvárjuk
                 old.cancel.store(true, Ordering::Relaxed);
             }
-            runs.insert(id, run.clone());
-        }
+            prev
+        };
         let m = self.clone();
         self.rt.spawn(async move {
-            // ha egy előző futás még tart ugyanerre az elemre, adjunk neki időt leállni
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            // ha egy előző futás még tart ugyanerre az elemre, megvárjuk, amíg elengedi a részfájlt
+            if let Some(old) = prev {
+                let t = Instant::now();
+                while !old.finished.load(Ordering::Acquire) && t.elapsed() < Duration::from_secs(15) {
+                    tokio::time::sleep(Duration::from_millis(25)).await;
+                }
+            }
+            if run.cancelled() {
+                run.finished.store(true, Ordering::Release);
+                m.finish(id, &run, Ok(()));
+                return;
+            }
             let kind = m.item(id).map(|i| i.kind);
             let res = match kind {
                 Some(Kind::Http) => m.clone().run_http(id, run.clone()).await,
                 Some(Kind::Video) => crate::download::video::run_video(m.clone(), id, run.clone()).await,
                 None => Ok(()),
             };
+            run.finished.store(true, Ordering::Release);
             m.finish(id, &run, res);
         });
     }
@@ -616,6 +627,10 @@ impl Mgr {
             let mut runs = self.runs.lock().unwrap();
             if runs.get(&id).map(|r| Arc::ptr_eq(r, run)).unwrap_or(false) {
                 runs.remove(&id);
+            } else if runs.contains_key(&id) {
+                // közben új futás indult erre az elemre (szünet→folytatás): az állapotot az kezeli,
+                // a régi futás nem írhatja felül (különben "Szüneteltetve" maradna, miközben tölt)
+                return;
             }
         }
         let cancelled = run.cancelled();
@@ -699,9 +714,11 @@ impl Mgr {
                     }
                 }
             }
-            let snap = self.snapshot();
-            if !runs.is_empty() || n % 4 == 0 {
-                self.ev("dl:snapshot", serde_json::to_value(&snap).unwrap_or_default());
+            // tétlenül nem másoljuk és küldjük a teljes listát fél másodpercenként: a változásokat
+            // a műveletek maguk jelzik, ez csak az idősáv-kijelzés frissítése (30 mp-enként)
+            let idle = runs.is_empty();
+            if !idle || n % 60 == 0 {
+                self.emit();
             }
             if n % 2 == 0 {
                 self.schedule();
@@ -712,16 +729,21 @@ impl Mgr {
                 self.save();
             }
             // "ha minden kész" művelet
-            let active = snap.items.iter().any(|i| matches!(i.status, Status::Downloading | Status::Queued));
+            let (active, recent5, recent10) = {
+                let st = self.st.lock().unwrap();
+                let now = now_ms();
+                let recent = |ms: i64| st.items.iter().any(|i| i.status == Status::Done && i.finished.map(|f| now - f < ms).unwrap_or(false));
+                (st.items.iter().any(|i| matches!(i.status, Status::Downloading | Status::Queued)), recent(5000), recent(10_000))
+            };
             if active {
                 had_active = true;
-                if snap.items.iter().any(|i| i.status == Status::Done && i.finished.map(|f| now_ms() - f < 5000).unwrap_or(false)) {
+                if recent5 {
                     finished_any = true;
                 }
             } else if had_active {
                 had_active = false;
                 let action = self.settings().done_action;
-                let any_done = finished_any || snap.items.iter().any(|i| i.status == Status::Done && i.finished.map(|f| now_ms() - f < 10_000).unwrap_or(false));
+                let any_done = finished_any || recent10;
                 finished_any = false;
                 if any_done && action != "none" {
                     self.ev("dl:alldone", serde_json::json!(action));
@@ -1045,7 +1067,8 @@ async fn fetch_seg(m: &Mgr, run: &Run, url: &str, file: &Arc<std::fs::File>, seg
             req = req.header(reqwest::header::RANGE, format!("bytes={}-{}", pos, end));
         }
         let res: Result<bool, String> = async {
-            let resp = req.send().await.map_err(|e| net_err(&e))?;
+            // a fejlécekre legfeljebb 30 mp-et várunk (különben egy válaszolni nem akaró szerver örökre megakasztaná)
+            let resp = tokio::time::timeout(Duration::from_secs(30), req.send()).await.map_err(|_| "Időtúllépés: a szerver nem válaszol".to_string())?.map_err(|e| net_err(&e))?;
             let st = resp.status();
             if ranged && st.as_u16() == 200 && pos > 0 {
                 return Err("A szerver már nem támogatja a folytatást".into());
@@ -1065,6 +1088,9 @@ async fn fetch_seg(m: &Mgr, run: &Run, url: &str, file: &Arc<std::fs::File>, seg
                 if run.cancelled() {
                     break;
                 }
+                // a sebességkorlát várakozása után nézzük meg a szelet végét: közben egy másik kapcsolat
+                // átvehette a szelet második felét, így nem töltjük le kétszer ugyanazt
+                m.limiter.take(chunk.len()).await;
                 let mut data: &[u8] = &chunk;
                 if ranged {
                     let end = seg.end.load(Ordering::Relaxed);
@@ -1077,7 +1103,6 @@ async fn fetch_seg(m: &Mgr, run: &Run, url: &str, file: &Arc<std::fs::File>, seg
                         data = &data[..allow];
                     }
                 }
-                m.limiter.take(data.len()).await;
                 buf.extend_from_slice(data);
                 seg.pending.fetch_add(data.len() as u64, Ordering::Relaxed);
                 attempts = 0;
@@ -1185,8 +1210,10 @@ pub fn sanitize(name: &str) -> String {
             None => base,
         };
     }
-    let upper = s.split('.').next().unwrap_or("").to_ascii_uppercase();
-    if ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "LPT1", "LPT2"].contains(&upper.as_str()) {
+    let upper = s.split('.').next().unwrap_or("").trim().to_ascii_uppercase();
+    let reserved = matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || (upper.len() == 4 && (upper.starts_with("COM") || upper.starts_with("LPT")) && upper.as_bytes()[3].is_ascii_digit() && upper.as_bytes()[3] != b'0');
+    if reserved {
         s = format!("_{s}");
     }
     if s.is_empty() {
@@ -1308,5 +1335,8 @@ mod tests {
         assert_eq!(disposition_name("attachment; filename*=UTF-8''%C3%A1rv%C3%ADz.pdf").unwrap(), "árvíz.pdf");
         assert_eq!(sanitize("a:b?.txt"), "a_b_.txt");
         assert_eq!(unique_base("fajl (2).zip"), "fajl.zip");
+        assert_eq!(sanitize("com7.txt"), "_com7.txt");
+        assert_eq!(sanitize("LPT9"), "_LPT9");
+        assert_eq!(sanitize("COM0.txt"), "COM0.txt");
     }
 }
