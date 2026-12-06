@@ -263,8 +263,9 @@ pub async fn h_self_update(app: tauri::AppHandle, url: String, total: u64) -> Re
         app.exit(0);
         return Ok(());
     }
-    // az új példány indítása előtt engedjük el az egypéldányos zárat: kilépés után indul
+    // az új példány megvárja, amíg ez kilép (--wait-pid), és csak utána veszi át az egypéldányos zárat
     std::process::Command::new(&exe)
+        .args(["--wait-pid", &std::process::id().to_string()])
         .current_dir(exe.parent().unwrap_or(Path::new(".")))
         .spawn()
         .map_err(|e| format!("A frissítés feltelepült, de nem indult el: {e}. Indítsd el kézzel."))?;

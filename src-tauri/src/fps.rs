@@ -200,9 +200,12 @@ fn tail(path: PathBuf, gen: u64) {
                     if f.take(len - pos).read_to_end(&mut chunk).is_ok() {
                         pos += chunk.len() as u64;
                         buf.push_str(&String::from_utf8_lossy(&chunk));
-                        while let Some(i) = buf.find('\n') {
-                            let line: String = buf.drain(..=i).collect();
-                            feed_line(&mut cols, line.trim_end());
+                        // a teljes sorokat egyben dolgozzuk fel, a maradékot (félig kiírt sor) megtartjuk
+                        if let Some(last_nl) = buf.rfind('\n') {
+                            for line in buf[..last_nl].split('\n') {
+                                feed_line(&mut cols, line.trim_end());
+                            }
+                            buf.drain(..=last_nl);
                         }
                     }
                 }
@@ -356,7 +359,14 @@ fn pctl_low(times: &mut [f32], frac: f64) -> f64 {
     if times.is_empty() {
         return 0.0;
     }
-    times.sort_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+    times.sort_unstable_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+    pctl_sorted(times, frac)
+}
+/// a csökkenő sorrendbe rendezett képkocka-időkből (a leglassabbak elöl) az 1% / 0,1% low FPS
+fn pctl_sorted(times: &[f32], frac: f64) -> f64 {
+    if times.is_empty() {
+        return 0.0;
+    }
     let n = ((times.len() as f64 * frac).ceil() as usize).max(1);
     let avg = times[..n].iter().map(|&x| x as f64).sum::<f64>() / n as f64;
     if avg > 0.0 {
@@ -381,7 +391,7 @@ fn finish_session() {
         dur,
         avg: if total > 0.0 { frames as f64 * 1000.0 / total } else { 0.0 },
         low1: pctl_low(&mut s.times, 0.01),
-        low01: pctl_low(&mut s.times, 0.001),
+        low01: pctl_sorted(&s.times, 0.001),
         max: s.best_sec,
         frames,
     };
@@ -430,8 +440,10 @@ pub fn current() -> Value {
     let graph: Vec<f32> = p.frames.iter().rev().take(150).map(|f| f.1).collect::<Vec<_>>().into_iter().rev().collect();
     let avg_ft = if last1.is_empty() { 0.0 } else { last1.iter().map(|&x| x as f64).sum::<f64>() / last1.len() as f64 };
     let fps = if avg_ft > 0.0 { 1000.0 / avg_ft } else { 0.0 };
-    let low1 = pctl_low(&mut last10.clone(), 0.01);
-    let low01 = pctl_low(&mut last10, 0.001);
+    // egyszer rendezünk, mindkét érték ebből jön (az overlay másodpercenként többször kéri)
+    last10.sort_unstable_by(|a, b| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal));
+    let low1 = pctl_sorted(&last10, 0.01);
+    let low01 = pctl_sorted(&last10, 0.001);
     if st.sess.is_none() {
         st.sess = Some(Sess { pid, app: name.clone(), start_wall: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0), start: now, last: now, times: Vec::new(), best_sec: 0.0, sec_start: now, sec_frames: 0 });
     }

@@ -25,7 +25,6 @@ mod wv2shim;
 use std::sync::OnceLock;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::Manager;
 
 /* ---------- közös napló (%LOCALAPPDATA%\GlassHub\glasshub.log) ---------- */
 struct FileLog(std::sync::Mutex<Option<std::fs::File>>);
@@ -90,11 +89,35 @@ pub fn quit_app(app: &tauri::AppHandle) {
     app.exit(0);
 }
 
+/// frissítés után: az új példány megvárja, amíg a régi kilép (különben az egypéldányos zár
+/// miatt az új azonnal kilépne, és a frissítés után nem indulna el semmi)
+fn wait_for_previous() {
+    let args: Vec<String> = std::env::args().collect();
+    let Some(pid) = args.iter().position(|a| a == "--wait-pid").and_then(|i| args.get(i + 1)).and_then(|p| p.parse::<u32>().ok()) else { return };
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+        let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
+        if !h.is_null() {
+            WaitForSingleObject(h, 15_000);
+            CloseHandle(h);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let t = std::time::Instant::now();
+        while t.elapsed() < std::time::Duration::from_secs(15) && std::path::Path::new(&format!("/proc/{pid}")).exists() {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+}
+
 fn main() {
     // rendszergazdai belső feladat (GlassCleaner stb.): elvégzi és kilép, ablak nélkül
     winutil::maybe_run_elevated_task();
+    wait_for_previous();
     init_log();
-    log::info!("GlassHub {} indul ({})", env!("CARGO_PKG_VERSION"), std::env::consts::OS);
     std::panic::set_hook(Box::new(|p| {
         log::error!("összeomlás: {p}");
         share::input::release_all();
@@ -102,8 +125,6 @@ fn main() {
         gk_core::win::restore_cursors();
     }));
     std::thread::spawn(hub::cleanup_old_update);
-    std::thread::spawn(|| hub::ensure_start_menu(env!("CARGO_PKG_VERSION")));
-    share::input::start_local_watch();
     let hidden = std::env::args().any(|a| a == "--hidden" || a == "--minimized");
     tauri::Builder::default()
         // második indításkor a már futó ablak jön elő
@@ -143,6 +164,10 @@ fn main() {
             hub::h_app_info, hub::h_open_folder, hub::h_open_url, hub::h_devices_load, hub::h_devices_save, hub::h_wake, hub::h_autostart_get, hub::h_autostart_set, hub::h_set_close_to_tray, hub::h_quit, hub::h_hide, hub::h_self_update, hub::h_browser_status, hub::h_browser_open, hub::h_browser_install,
         ])
         .setup(move |app| {
+            // a verzió a tauri.conf.json-ból (ugyanaz, amit a felület és a frissítés-ellenőrzés lát)
+            let ver = app.package_info().version.to_string();
+            log::info!("GlassHub {ver} indul ({})", std::env::consts::OS);
+            std::thread::spawn(move || hub::ensure_start_menu(&ver));
             download::setup(app);
             {
                 use tauri_plugin_deep_link::DeepLinkExt;

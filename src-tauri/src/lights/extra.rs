@@ -81,6 +81,22 @@ pub fn refresh_if_stale() -> bool {
     false
 }
 
+/// mint a refresh_if_stale, de háttérszálon; ha bővült/szűkült a lista, szól a felületnek
+pub fn refresh_if_stale_bg() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    let stale = x().last_enum.lock().unwrap().map(|t| t.elapsed() > Duration::from_secs(30)).unwrap_or(true);
+    if !stale || BUSY.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(|| {
+        if refresh_if_stale() {
+            super::notify();
+        }
+        BUSY.store(false, Ordering::SeqCst);
+    });
+}
+
 /// egy effekt-kocka kiküldése (colors: OpenRGB formátum 0x00BBGGRR, balról jobbra)
 pub fn push(d: &XDev, colors: &[u32]) {
     match d.src {
