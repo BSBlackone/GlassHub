@@ -687,6 +687,8 @@ function normRepo(v) { v = String(v || '').trim().replace(/\.git$/, '').replace(
 function verNum(v) { return String(v || '').replace(/^v/i, '').split(/[.\-+]/).slice(0, 3).map(x => parseInt(x, 10) || 0); }
 function newer(a, b) { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) { if (x[i] !== y[i]) return x[i] > y[i]; } return false; }
 async function checkUpdate(manual) {
+  // a GlassHubon belül a Hub frissít egyben: ne fogyasszuk a GitHub API keretét
+  if (document.documentElement.classList.contains('embedded')) return;
   const repo = normRepo(U.updateRepo);
   const st = $('#updStatus');
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { if (manual) st.textContent = 'Add meg a GitHub tárolót (felhasználó/tároló).'; return; }
