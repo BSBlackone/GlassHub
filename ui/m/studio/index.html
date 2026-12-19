@@ -155,9 +155,10 @@
         <article class="card glass reveal" style="--d:.12s">
           <h3>Helyi generálás</h3>
           <div class="toggles">
+            <label class="switch"><input type="checkbox" id="translate"><span class="track"><span class="knob"></span></span><span class="sw-label">Leírás fordítása angolra (a helyi modellek angolul értenek)</span></label>
             <label class="switch"><input type="checkbox" id="lowVram"><span class="track"><span class="knob"></span></span><span class="sw-label">Kevés VRAM mód (8 GB vagy kevesebb)</span></label>
           </div>
-          <p class="hint">A modell egy része a rendszermemóriában marad, és a kép darabokban készül el. Kicsit lassabb, de nem fogy el a videómemória.</p>
+          <p class="hint">A fordítás a Google Fordítóval történik. A feliratok (idézőjelben vagy NAGYBETŰVEL írva) változatlanul maradnak. Kevés VRAM mód: a modell egy része a rendszermemóriában marad, és a kép darabokban készül el. Kicsit lassabb, de nem fogy el a videómemória.</p>
           <div class="field" style="margin-top:16px"><label>Processzorszálak <output id="thrOut">auto</output></label><input type="range" id="threads" min="0" max="32" step="1" value="0"></div>
           <div class="line-sep"></div>
           <div class="kv" id="setKv"></div>

@@ -133,7 +133,8 @@ function hint() {
     const m = curModel();
     if (!st.engine) h.innerHTML = 'Előbb telepítsd a helyi motort a <a class="link" href="#" data-go="models">Modellek</a> fülön.';
     else if (m && !m.installed) h.innerHTML = `A(z) ${esc(m.name)} még nincs letöltve (${m.gb} GB) – <a class="link" href="#" data-go="models">letöltés</a>.`;
-    else h.textContent = S.kind === 'video' ? 'Egy rövid videó a 3060 Ti-n kb. 3–10 perc.' : 'Az első kép lassabb, mert a modell betöltődik.';
+    else if (S.kind === 'video') h.textContent = 'Egy rövid videó a 3060 Ti-n kb. 3–10 perc.';
+    else h.textContent = m && m.id === 'flux-schnell' ? 'Feliratot idézőjelben vagy NAGYBETŰVEL írj. Szöveghez a Z-Image jobb.' : 'Feliratot idézőjelben vagy NAGYBETŰVEL írj a képre.';
   } else {
     h.innerHTML = st.settings.has_key ? 'A felhős generálás fizetős (a fal.ai egyenlegedből).' : 'Add meg a fal.ai kulcsodat a <a class="link" href="#" data-go="settings">Beállításokban</a>.';
   }
@@ -260,6 +261,7 @@ function showResult(meta) {
   box.classList.remove('hidden');
   $('#stageBar').classList.remove('hidden');
   $('#resTitle').textContent = meta.prompt || '';
+  $('#resTitle').title = meta.prompt_en ? 'A modell ezt kapta: ' + meta.prompt_en : '';
   const bits = [meta.model_name || meta.model, meta.width && meta.height ? `${meta.width}×${meta.height}` : '', meta.seed >= 0 ? 'seed ' + meta.seed : '', meta.secs ? fmtDur(meta.secs) : ''];
   $('#resSub').textContent = bits.filter(Boolean).join(' · ');
   $('#resInit').classList.toggle('hidden', meta.kind === 'video');
@@ -338,7 +340,7 @@ function openViewer(m) {
   $('#vmTitle').textContent = m.kind === 'video' ? 'Videó' : 'Kép';
   $('#vmPrompt').textContent = m.prompt || '';
   kv($('#vmKv'), [
-    ['Modell', m.model_name || m.model], ['Forrás', m.source === 'cloud' ? 'Felhő' : 'Helyi'], ['Méret', m.width && m.height ? `${m.width}×${m.height}` : ''],
+    ['Angolul', m.prompt_en || ''], ['Modell', m.model_name || m.model], ['Forrás', m.source === 'cloud' ? 'Felhő' : 'Helyi'], ['Méret', m.width && m.height ? `${m.width}×${m.height}` : ''],
     ['Seed', m.seed >= 0 ? m.seed : ''], ['Lépések', m.steps || ''], ['Idő', m.secs ? fmtDur(m.secs) : ''], ['Készült', m.time ? new Date(m.time * 1000).toLocaleString('hu-HU') : ''],
   ]);
   $('#vmInit').classList.toggle('hidden', m.kind === 'video');
@@ -435,6 +437,7 @@ function renderSettings() {
   $('#falKey').placeholder = s.has_key ? '•••••••• (elmentve)' : 'fal_…';
   $('#keyDel').classList.toggle('hidden', !s.has_key);
   $('#lowVram').checked = !!s.low_vram;
+  $('#translate').checked = s.translate !== false;
   $('#threads').value = s.threads || 0; updThr();
   const st = S.st;
   kv($('#setKv'), [['Videókártya', st.gpu ? st.gpu.name : '—'], ['VRAM', st.gpu && st.gpu.vram ? st.gpu.vram + ' GB' : '—'], ['Motor', st.engine ? (BK[st.engine.backend] || st.engine.backend) : 'nincs']]);
@@ -442,6 +445,7 @@ function renderSettings() {
 }
 const updThr = bindRange('threads', 'thrOut', v => v ? v + ' szál' : 'auto');
 $('#threads').addEventListener('change', () => api.call('ai_set_settings', { threads: +$('#threads').value }));
+$('#translate').onchange = () => api.call('ai_set_settings', { translate: $('#translate').checked }).then(refresh);
 $('#lowVram').onchange = () => api.call('ai_set_settings', { lowVram: $('#lowVram').checked }).then(refresh);
 $('#keySave').onclick = async () => {
   const k = $('#falKey').value.trim();

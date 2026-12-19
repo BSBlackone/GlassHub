@@ -175,6 +175,7 @@ struct Settings {
     fal_key: String,
     low_vram: Option<bool>,
     threads: u32,
+    no_translate: bool,
 }
 fn settings_path() -> PathBuf {
     base().join("settings.json")
@@ -269,15 +270,18 @@ pub fn ai_state() -> Value {
         "suggested": suggested_backend(&g),
         "gpu": g.as_ref().map(|g| json!({ "name": g.name, "vendor": g.vendor, "vram": (g.vram_gb * 10.0).round() / 10.0 })),
         "models": models,
-        "settings": { "backend": s.backend, "has_key": !s.fal_key.is_empty(), "low_vram": low, "threads": s.threads },
+        "settings": { "backend": s.backend, "has_key": !s.fal_key.is_empty(), "low_vram": low, "threads": s.threads, "translate": !s.no_translate },
         "busy": BUSY.load(Ordering::SeqCst),
         "dir": base().display().to_string(),
     })
 }
 
 #[tauri::command]
-pub fn ai_set_settings(fal_key: Option<String>, low_vram: Option<bool>, threads: Option<u32>) -> Result<(), String> {
+pub fn ai_set_settings(fal_key: Option<String>, low_vram: Option<bool>, threads: Option<u32>, translate: Option<bool>) -> Result<(), String> {
     let mut s = settings();
+    if let Some(t) = translate {
+        s.no_translate = !t;
+    }
     if let Some(k) = fal_key {
         s.fal_key = k.trim().to_string();
     }
@@ -591,13 +595,27 @@ pub async fn ai_generate(app: tauri::AppHandle, req: GenReq) -> Result<Value, St
         return Err("épp dolgozik egy másik feladat".into());
     }
     CANCEL.store(false, Ordering::SeqCst);
+    // a helyi modellek (FLUX, Wan) angolul értenek: a leírást lefordítjuk, a feliratokat érintetlenül hagyjuk
+    let mut tr = (req.prompt.clone(), req.negative.clone(), None::<String>);
+    if !settings().no_translate {
+        let _ = app.emit("ai-prog", json!({ "phase": "load", "text": "Leírás fordítása angolra…" }));
+        if let Some(p) = to_english(&req.prompt).await {
+            tr.2 = Some(p.clone());
+            tr.0 = p;
+        }
+        if !req.negative.trim().is_empty() {
+            if let Some(n) = to_english(&req.negative).await {
+                tr.1 = n;
+            }
+        }
+    }
     let app2 = app.clone();
-    let r = tauri::async_runtime::spawn_blocking(move || run_local(&app2, m, &eng, &man, req)).await.map_err(|e| e.to_string());
+    let r = tauri::async_runtime::spawn_blocking(move || run_local(&app2, m, &eng, &man, req, tr)).await.map_err(|e| e.to_string());
     BUSY.store(false, Ordering::SeqCst);
     r?
 }
 
-fn run_local(app: &tauri::AppHandle, m: &Model, eng: &EngineInfo, man: &Manifest, req: GenReq) -> Result<Value, String> {
+fn run_local(app: &tauri::AppHandle, m: &Model, eng: &EngineInfo, man: &Manifest, req: GenReq, tr: (String, String, Option<String>)) -> Result<Value, String> {
     let s = settings();
     let low = s.low_vram.unwrap_or_else(|| gpu().map(|g| g.vram_gb > 0.5 && g.vram_gb < 11.0).unwrap_or(true));
     let video = m.kind == "video";
@@ -627,10 +645,15 @@ fn run_local(app: &tauri::AppHandle, m: &Model, eng: &EngineInfo, man: &Manifest
         a.push(flag.into());
         a.push(files_dir().join(file).display().to_string());
     }
-    a.extend(["-p".into(), req.prompt.clone()]);
-    let neg = if !req.negative.trim().is_empty() { req.negative.clone() } else if video { WAN_NEG.into() } else { String::new() };
+    // a leírás UTF-8 fájlban megy át: a Windows parancssor az ékezeteket a helyi kódlapra rontaná
+    let pf = out_dir().join(format!(".{stem}.prompt.txt"));
+    std::fs::write(&pf, tr.0.as_bytes()).map_err(|e| e.to_string())?;
+    a.extend(["--prompt-file".into(), pf.display().to_string()]);
+    let neg = if !tr.1.trim().is_empty() { tr.1.clone() } else if video { WAN_NEG.into() } else { String::new() };
+    let nf = out_dir().join(format!(".{stem}.neg.txt"));
     if !neg.is_empty() {
-        a.extend(["-n".into(), neg]);
+        std::fs::write(&nf, neg.as_bytes()).map_err(|e| e.to_string())?;
+        a.extend(["--negative-prompt-file".into(), nf.display().to_string()]);
     }
     a.extend([
         "-W".into(), w.to_string(), "-H".into(), h.to_string(), "--steps".into(), steps.to_string(),
@@ -676,6 +699,8 @@ fn run_local(app: &tauri::AppHandle, m: &Model, eng: &EngineInfo, man: &Manifest
         let _ = r.join();
     }
     CHILD.lock().unwrap().take();
+    let _ = std::fs::remove_file(&pf);
+    let _ = std::fs::remove_file(&nf);
     if CANCEL.load(Ordering::SeqCst) {
         let _ = std::fs::remove_file(&out);
         return Err("megszakítva".into());
@@ -693,7 +718,7 @@ fn run_local(app: &tauri::AppHandle, m: &Model, eng: &EngineInfo, man: &Manifest
     };
     let meta = json!({
         "file": file.file_name().unwrap().to_string_lossy(), "kind": m.kind, "source": "local", "model": m.id, "model_name": m.name,
-        "prompt": req.prompt, "style": req.style, "negative": req.negative, "seed": seed, "width": w, "height": h, "steps": steps, "cfg": cfg,
+        "prompt": req.prompt, "prompt_en": tr.2, "style": req.style, "negative": req.negative, "seed": seed, "width": w, "height": h, "steps": steps, "cfg": cfg,
         "frames": if video { frames } else { 0 }, "fps": if video { m.fps } else { 0 }, "secs": t0.elapsed().as_secs(), "time": chrono::Local::now().timestamp(),
     });
     save_meta(&file, &meta)?;
@@ -787,6 +812,89 @@ fn explain(tail: &[String], code: Option<i32>) -> String {
 
 fn save_meta(file: &Path, meta: &Value) -> Result<(), String> {
     std::fs::write(file.with_extension(format!("{}.json", file.extension().unwrap_or_default().to_string_lossy())), serde_json::to_vec_pretty(meta).unwrap()).map_err(|e| e.to_string())
+}
+
+/* ---------- fordítás angolra (a feliratok érintetlenül maradnak) ---------- */
+/// az idézőjeles részek és a csupa nagybetűs szavak (pl. HÓ A HÁZON) a képen megjelenő feliratok
+fn split_literals(s: &str) -> (String, Vec<String>) {
+    let mut lits = vec![];
+    let mut rest = String::new();
+    let chars: Vec<char> = s.chars().collect();
+    let mut i = 0;
+    let close = |c: char| match c { '"' => Some('"'), '„' => Some('”'), '“' => Some('”'), '«' => Some('»'), _ => None };
+    while i < chars.len() {
+        if let Some(cl) = close(chars[i]) {
+            if let Some(j) = chars[i + 1..].iter().position(|&c| c == cl || (cl == '”' && c == '"')) {
+                let lit: String = chars[i + 1..i + 1 + j].iter().collect();
+                if !lit.trim().is_empty() {
+                    lits.push(lit.trim().to_string());
+                }
+                i += j + 2;
+                continue;
+            }
+        }
+        rest.push(chars[i]);
+        i += 1;
+    }
+    // csupa nagybetűs szósorozatok
+    let caps = |w: &str| {
+        let l: Vec<char> = w.chars().filter(|c| c.is_alphabetic()).collect();
+        !l.is_empty() && l.iter().all(|c| c.is_uppercase())
+    };
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    let mut out: Vec<String> = vec![];
+    let mut k = 0;
+    while k < words.len() {
+        if caps(words[k]) {
+            let mut e = k;
+            while e + 1 < words.len() && caps(words[e + 1]) {
+                e += 1;
+            }
+            let run: Vec<&str> = words[k..=e].iter().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).collect();
+            let letters: usize = run.iter().map(|w| w.chars().filter(|c| c.is_alphabetic()).count()).sum();
+            if letters >= 3 && run.iter().any(|w| w.chars().filter(|c| c.is_alphabetic()).count() >= 2) {
+                lits.push(run.join(" "));
+                // a vessző/pont megmarad
+                if let Some(p) = words[e].chars().last().filter(|c| matches!(c, ',' | '.' | ';')) {
+                    out.push(p.to_string());
+                }
+                k = e + 1;
+                continue;
+            }
+        }
+        out.push(words[k].to_string());
+        k += 1;
+    }
+    (out.join(" "), lits)
+}
+
+async fn translate(text: &str) -> Option<(String, String)> {
+    if text.trim().is_empty() {
+        return None;
+    }
+    let url = format!("https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q={}", percent_encoding::utf8_percent_encode(text, percent_encoding::NON_ALPHANUMERIC));
+    let r = client().ok()?.get(&url).timeout(std::time::Duration::from_secs(8)).send().await.ok()?;
+    if !r.status().is_success() {
+        return None;
+    }
+    let v: Value = serde_json::from_slice(&r.bytes().await.ok()?).ok()?;
+    let out: String = v[0].as_array()?.iter().filter_map(|x| x[0].as_str()).collect();
+    let lang = v[2].as_str().unwrap_or("").to_string();
+    (!out.trim().is_empty()).then_some((out, lang))
+}
+
+/// angol fordítás; None, ha már angol, vagy nem sikerült (akkor az eredeti megy tovább)
+async fn to_english(text: &str) -> Option<String> {
+    let (rest, lits) = split_literals(text);
+    let (en, lang) = translate(&rest).await?;
+    if lang == "en" && lits.is_empty() {
+        return None;
+    }
+    let mut p = en.trim().trim_end_matches(['.', ',']).to_string();
+    for l in &lits {
+        p.push_str(&format!(", with the text \"{l}\" written on it"));
+    }
+    Some(p)
 }
 
 /* ---------- felhő: fal.ai ---------- */
@@ -1096,6 +1204,14 @@ mod tests {
         assert!(!matches("z_image_turbo-Q4_K.gguf", "q4_0|.gguf"));
         assert!(matches("wan2.1_t2v_1.3B_fp16.safetensors", "wan2.1_t2v_1.3B_fp16.safetensors"));
         assert!(!matches("wan_2.1_vae.safetensors", "ae.safetensors"));
+    }
+    #[test]
+    fn lits() {
+        let (r, l) = split_literals("boritókép rajzfilm stílusban, karácsonyi hangulatban, HÓ A HÁZON felirattal");
+        assert_eq!(l, vec!["HÓ A HÁZON".to_string()]);
+        assert_eq!(r, "boritókép rajzfilm stílusban, karácsonyi hangulatban, felirattal");
+        let (_, l) = split_literals("egy tábla „Boldog Karácsonyt” szöveggel, 3D render");
+        assert_eq!(l, vec!["Boldog Karácsonyt".to_string()]);
     }
     #[test]
     fn url() {
