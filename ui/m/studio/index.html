@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>GlassStudio</title>
+<link rel="stylesheet" href="../../styles.css">
+<link rel="stylesheet" href="../../embed.css">
+<script src="../../embed.js" data-mod="studio" data-pre="ai_"></script>
+<link rel="stylesheet" href="../tools.css">
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<div class="aurora" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span><span class="blob b4"></span>
+</div>
+<canvas id="particles" aria-hidden="true"></canvas>
+<div class="noise" aria-hidden="true"></div>
+
+<header class="titlebar" data-tauri-drag-region>
+  <div class="brand" data-tauri-drag-region>
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.5L12 15l-1.8-4.5L5.5 9l4.7-1.4Z"/><path class="logo-wave" d="M18 15l.9 2.1 2.1.9-2.1.9L18 21l-.9-2.1L15 18l2.1-.9Z"/></svg></div>
+    <span data-tauri-drag-region>Glass<b>Studio</b></span>
+  </div>
+  <div class="server-pill" id="pill" title=""><i></i><span>Studio</span></div>
+</header>
+
+<div class="shell">
+  <nav class="sidebar glass">
+    <button class="nav-btn active" data-view="create" title="Alkotás"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.5L12 15l-1.8-4.5L5.5 9l4.7-1.4Z"/><path d="M18 15l.9 2.1 2.1.9-2.1.9L18 21l-.9-2.1L15 18l2.1-.9Z"/></svg><span>Alkotás</span></button>
+    <button class="nav-btn" data-view="gallery" title="Galéria"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 9"/></svg><span>Galéria</span></button>
+    <button class="nav-btn" data-view="models" title="Modellek"><svg viewBox="0 0 24 24"><path d="M12 2 3 7l9 5 9-5Z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></svg><span>Modellek</span></button>
+    <button class="nav-btn" data-view="settings" title="Beállítások"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Beállítások</span></button>
+    <div class="nav-indicator"></div>
+  </nav>
+
+  <main class="views">
+    <!-- ================= Alkotás ================= -->
+    <section class="view active" id="view-create">
+      <div class="studio">
+        <aside class="compose card glass reveal">
+          <div class="seg2" id="kindSeg"><span class="seg-pill"></span><button data-v="image" class="on">Kép</button><button data-v="video">Videó</button></div>
+          <div class="seg2" id="srcSeg"><span class="seg-pill"></span><button data-v="local" class="on">Helyi (ingyenes)</button><button data-v="cloud">Felhő</button></div>
+
+          <div class="field"><label>Modell <a class="link" id="modelHelp" href="#">kezelés</a></label><select id="model"></select></div>
+          <div class="field hidden" id="customWrap"><label>fal.ai modell azonosító</label><input id="customEp" spellcheck="false" placeholder="pl. fal-ai/flux/dev"></div>
+
+          <div class="field prompt-field">
+            <label>Mit szeretnél látni? <span class="faint" id="promptLen"></span></label>
+            <textarea id="prompt" rows="5" spellcheck="false" placeholder="Egy üvegből készült róka a hóban, holdfényben, lila és türkiz fényekkel…"></textarea>
+          </div>
+
+          <div class="field"><label>Stílus</label>
+            <div class="chips" id="styles"></div>
+          </div>
+          <div class="field"><label>Képarány <output id="sizeOut"></output></label>
+            <div class="chips" id="aspects"></div>
+          </div>
+
+          <details class="adv" id="adv">
+            <summary><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>Haladó beállítások</summary>
+            <div class="field"><label>Amit ne tartalmazzon</label><input id="negative" spellcheck="false" placeholder="pl. elmosódott, szöveg, vízjel"></div>
+            <div class="field local-only"><label>Lépések <output id="stepsOut"></output></label><input type="range" id="steps" min="1" max="50" step="1"></div>
+            <div class="field local-only"><label>Prompt követése (CFG) <output id="cfgOut"></output></label><input type="range" id="cfg" min="1" max="12" step="0.5"></div>
+            <div class="field video-only local-only"><label>Hossz <output id="framesOut"></output></label><input type="range" id="frames" min="9" max="97" step="8"></div>
+            <div class="field video-only cloud-only"><label>Hossz (felhő) <output id="durOut"></output></label><input type="range" id="duration" min="3" max="10" step="1" value="5"></div>
+            <div class="field"><label>Seed <span class="faint">(üresen: véletlen)</span></label>
+              <div class="seed-row"><input id="seed" spellcheck="false" inputmode="numeric" placeholder="véletlen"><button class="icon-btn" id="seedDice" title="Véletlen"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 8h.01M16 16h.01M12 12h.01M16 8h.01M8 16h.01"/></svg></button></div>
+            </div>
+            <div class="field" id="initField"><label><span id="initLabel">Kiindulókép</span> <a class="link hidden" id="initClear" href="#">törlés</a></label>
+              <button class="init-pick" id="initPick"><span class="init-thumb" id="initThumb"></span><span id="initName">Kép választása…</span></button>
+            </div>
+            <div class="field local-only image-only hidden" id="strengthField"><label>Mennyire változzon <output id="strengthOut"></output></label><input type="range" id="strength" min="0.1" max="1" step="0.05" value="0.75"></div>
+          </details>
+
+          <button class="btn primary big gen-btn" id="genBtn"><svg viewBox="0 0 24 24"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.5L12 15l-1.8-4.5L5.5 9l4.7-1.4Z"/></svg><span class="btn-label" id="genLabel">Generálás</span></button>
+          <p class="hint center" id="genHint"></p>
+        </aside>
+
+        <section class="stage card glass reveal" style="--d:.06s">
+          <div class="stage-empty" id="stageEmpty">
+            <div class="orb"><i></i><i></i><i></i></div>
+            <h2>Írd le, mit <span class="grad-text">képzelsz el</span>.</h2>
+            <p class="muted">Kép vagy rövid videó a saját videókártyádon, vagy a felhőben.</p>
+          </div>
+          <div class="stage-media hidden" id="stageMedia"></div>
+          <div class="stage-prog hidden" id="stageProg">
+            <div class="ring" id="progRing"></div>
+            <b id="progText">Indul…</b>
+            <small class="muted" id="progSub"></small>
+            <button class="btn ghost small" id="cancelBtn"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg><span class="btn-label">Megszakítás</span></button>
+          </div>
+          <div class="stage-bar hidden" id="stageBar">
+            <div class="sb-meta"><b id="resTitle"></b><small class="muted" id="resSub"></small></div>
+            <div class="sb-act">
+              <button class="icon-btn" id="resReuse" title="Újra ugyanígy (ugyanaz a seed)"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg></button>
+              <button class="icon-btn" id="resVary" title="Változat (új seed)"><svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
+              <button class="icon-btn" id="resInit" title="Kiindulóképnek"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 8v8M8 12h8"/></svg></button>
+              <button class="icon-btn" id="resOpen" title="Megnyitás"><svg viewBox="0 0 24 24"><path d="M14 3h7v7M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg></button>
+              <button class="icon-btn" id="resDir" title="Megjelenítés a mappában"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg></button>
+              <button class="icon-btn danger" id="resDel" title="Törlés"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div class="recent-strip reveal" style="--d:.1s" id="recentStrip"></div>
+    </section>
+
+    <!-- ================= Galéria ================= -->
+    <section class="view" id="view-gallery">
+      <div class="hero-row">
+        <div class="hero"><h1 class="reveal">Minden <span class="grad-text">alkotásod</span>.</h1>
+        <p class="reveal" style="--d:.08s" id="galSub">A képek és videók a gépeden maradnak.</p></div>
+        <div class="hero-actions reveal" style="--d:.12s">
+          <button class="btn ghost" id="galDir"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span class="btn-label">Mappa</span></button>
+        </div>
+      </div>
+      <div class="toolbar reveal" style="--d:.14s">
+        <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="galQ" placeholder="Keresés a leírásokban…" spellcheck="false"></div>
+        <div class="chips" id="galFilter"><button class="chip-btn on" data-f="all">Mind</button><button class="chip-btn" data-f="image">Képek</button><button class="chip-btn" data-f="video">Videók</button></div>
+      </div>
+      <div class="gallery" id="gallery"></div>
+      <div class="empty-state hidden" id="galEmpty"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-8 9"/></svg><b>Még nincs alkotásod</b>Az Alkotás fülön írd le, mit szeretnél, és nyomd meg a Generálás gombot.</div>
+    </section>
+
+    <!-- ================= Modellek ================= -->
+    <section class="view" id="view-models">
+      <div class="hero small"><h1 class="reveal">Helyi <span class="grad-text">AI motor</span></h1>
+      <p class="reveal" style="--d:.08s">Ingyenes, internet nélkül is működik, és semmi nem hagyja el a gépedet. Egyszer kell letölteni.</p></div>
+      <article class="card glass notice reveal" style="--d:.1s" id="engineCard">
+        <div class="n-ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg></div>
+        <div class="n-text"><b id="engTitle">Motor</b><p id="engSub"></p><div class="progress hidden" id="engProg"><i></i></div></div>
+        <div class="n-act"><select class="sel" id="engBackend"></select><button class="btn primary small" id="engBtn"><span class="btn-label">Telepítés</span></button></div>
+      </article>
+      <div class="group-title reveal" style="--d:.12s"><span>Képmodellek</span></div>
+      <div class="rows reveal" style="--d:.14s" id="imgModels"></div>
+      <div class="group-title reveal" style="--d:.16s"><span>Videómodellek</span></div>
+      <div class="rows reveal" style="--d:.18s" id="vidModels"></div>
+      <p class="hint" id="modelsHint"></p>
+    </section>
+
+    <!-- ================= Beállítások ================= -->
+    <section class="view" id="view-settings">
+      <div class="hero small"><h1 class="reveal">Beállítások</h1></div>
+      <div class="settings-grid">
+        <article class="card glass reveal" style="--d:.08s">
+          <h3>Felhő (fal.ai)</h3>
+          <p class="hint" style="margin:0 0 14px">A felhős modellek (pl. Kling, FLUX.2, Nano Banana) gyorsabbak és jobb videót adnak, de generálásonként fizetősek. Kulcsot a fal.ai oldalán kapsz.</p>
+          <div class="field"><label>API kulcs <span id="keyState" class="faint"></span></label><input id="falKey" type="password" spellcheck="false" placeholder="fal_…" autocomplete="off"></div>
+          <div class="key-act">
+            <button class="btn primary small" id="keySave"><span class="btn-label">Mentés</span></button>
+            <button class="btn ghost small" id="keyLink"><span class="btn-label">Kulcs kérése</span></button>
+            <button class="btn ghost small hidden" id="keyDel"><span class="btn-label">Törlés</span></button>
+          </div>
+        </article>
+        <article class="card glass reveal" style="--d:.12s">
+          <h3>Helyi generálás</h3>
+          <div class="toggles">
+            <label class="switch"><input type="checkbox" id="lowVram"><span class="track"><span class="knob"></span></span><span class="sw-label">Kevés VRAM mód (8 GB vagy kevesebb)</span></label>
+          </div>
+          <p class="hint">A modell egy része a rendszermemóriában marad, és a kép darabokban készül el. Kicsit lassabb, de nem fogy el a videómemória.</p>
+          <div class="field" style="margin-top:16px"><label>Processzorszálak <output id="thrOut">auto</output></label><input type="range" id="threads" min="0" max="32" step="1" value="0"></div>
+          <div class="line-sep"></div>
+          <div class="kv" id="setKv"></div>
+          <button class="btn ghost small" id="openBase" style="margin-top:14px"><span class="btn-label">Adatmappa megnyitása</span></button>
+        </article>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="modal hidden" id="viewModal">
+  <div class="modal-card glass wide view-modal">
+    <div class="vm-media" id="vmMedia"></div>
+    <div class="vm-body">
+      <div class="modal-head"><h3 id="vmTitle"></h3><button class="icon-btn" data-close title="Bezárás"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <p class="vm-prompt" id="vmPrompt"></p>
+      <div class="kv" id="vmKv"></div>
+      <div class="gm-more">
+        <button class="chip-btn" id="vmReuse">Újra ezzel</button>
+        <button class="chip-btn" id="vmInit">Kiindulóképnek</button>
+        <button class="chip-btn" id="vmCopy">Leírás másolása</button>
+        <button class="chip-btn" id="vmOpen">Megnyitás</button>
+        <button class="chip-btn" id="vmDir">Mappában</button>
+        <button class="chip-btn" id="vmDel">Törlés</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toasts" id="toasts"></div>
+
+<script src="../../fx.js"></script>
+<script src="../tools.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
