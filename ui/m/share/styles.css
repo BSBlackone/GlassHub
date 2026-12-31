@@ -376,3 +376,12 @@ body.fullscreen #viewer:not(.hidden) ~ .toasts { top: 18px; }
 .mic-host.bad .dot { background: #f59e0b; }
 .mic-host .hint { margin-top: 6px; }
 .mic-host .btn { margin-top: 8px; }
+
+/* jelszavas csatlakozás */
+.pw-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pw-row .link { white-space: nowrap; }
+.auth-form { width: min(320px, 86vw); margin-bottom: 12px; text-align: left; }
+.auth-form .btn { width: 100%; }
+#pwForm h3 { margin: 0; font-size: 19px; }
+.pw-hint { margin: 8px 0 16px; }
+.form-err { min-height: 18px; margin: 8px 0 10px !important; font-size: 13px; color: #ff8fa3 !important; }
