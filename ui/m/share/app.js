@@ -100,11 +100,12 @@ function closeModal(el) {
 
 /* ================= jelzőszerver kliens ================= */
 const signal = (() => {
-  let ws = null, retry = 0, pingT = null, handlers = {}, wantUrl = null, closedByUs = false;
+  let ws = null, retry = 0, pingT = null, lastRx = 0, lastPing = 0, handlers = {}, wantUrl = null, closedByUs = false;
   const pill = $('#serverPill');
   function setPill(state, text) { pill.className = 'server-pill ' + state; pill.lastChild.textContent = text; }
   function connect(url) {
     wantUrl = url;
+    clearInterval(pingT);
     if (ws) { closedByUs = true; ws.close(); }
     closedByUs = false;
     setPill('', 'Kapcsolódás…');
@@ -115,9 +116,16 @@ const signal = (() => {
       retry = 0;
       sock.send(JSON.stringify({ type: 'register', id: localStorage.getItem('gs.id') || undefined, name: S.name }));
       clearInterval(pingT);
-      pingT = setInterval(() => send({ type: 'ping' }), 20000);
+      lastPing = 0;
+      pingT = setInterval(() => {
+        // alvás / hálózatváltás után a socket „nyitva” maradhat, miközben már halott: ha az előző pingre nem jött válasz, újat nyitunk
+        if (lastPing && lastRx < lastPing) { console.warn('a jelzőszerver nem válaszol, újracsatlakozás'); connect(wantUrl); return; }
+        lastPing = Date.now();
+        send({ type: 'ping' });
+      }, 20000);
     };
     sock.onmessage = e => {
+      if (sock === ws) lastRx = Date.now();
       const msg = safeJSON(e.data);
       if (!msg) return;
       if (msg.type === 'registered') setPill('ok', 'Online');
@@ -143,9 +151,20 @@ let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
 signal.on('registered', msg => {
   myId = msg.id;
   iceServers = msg.iceServers || iceServers;
-  localStorage.setItem('gs.id', msg.id);
   renderMyId(msg.id);
+  clearTimeout(idRetryT);
+  const own = localStorage.getItem('gs.id');
+  if (!own || own === msg.id) { localStorage.setItem('gs.id', msg.id); idTries = 0; return; }
+  // Hirtelen szakadás után a szerver még ~70 mp-ig foglaltnak látja a saját azonosítónkat, és ideiglenest ad.
+  // A sajátot megtartjuk és visszakérjük, különben a jelszavas elérés egy hálózati hiba után más számon lenne.
+  if (++idTries > 10 && !unattended.on) { localStorage.setItem('gs.id', msg.id); idTries = 0; return; }
+  idRetryT = setTimeout(reclaimId, idTries > 10 ? 300000 : 80000);
 });
+let idTries = 0, idRetryT = null;
+function reclaimId() {
+  if (host.peers.size || view.target || host.queue.length || unattended.pend.size) { idRetryT = setTimeout(reclaimId, 30000); return; }
+  signal.connect(wsUrl(S.server));
+}
 
 function renderMyId(id) {
   const box = $('#myIdDigits');
@@ -297,6 +316,7 @@ function setSources(cap) {
   host.srcs = cap ? cap.srcs : [];
   host.audio = cap ? cap.audio : null;
   host.stream = cap ? cap.stream : null;
+  if (!cap) host.autoStarted = false;
   updatePreview();
   updateTrackRates();
   const n = host.srcs.filter(x => x.kind === 'screen').length;
@@ -509,6 +529,7 @@ if (api.native) {
   api.native.on('native-state', ({ viewer, state }) => {
     const p = np(viewer);
     if (!p) return;
+    p.connState = state;
     if (state === 'connected' && !p.wasConnected) { p.wasConnected = true; toast(`${p.name || fmtId(viewer)} csatlakozott`, 'ok'); }
     if (state === 'failed') hostRebuild(viewer, 'failed');
   });
@@ -550,6 +571,7 @@ async function hostCreatePeer(viewerId, name, keep) {
   pc.onconnectionstatechange = () => {
     const st = pc.connectionState;
     if (host.peers.get(viewerId) !== p) return;
+    p.connState = st;
     if (st === 'connected') { applyEncoding(p); if (!p.wasConnected) toast(`${name || fmtId(viewerId)} csatlakozott`, 'ok'); p.wasConnected = true; }
     if (st === 'failed') hostRebuild(viewerId, 'failed');
   };
@@ -592,6 +614,8 @@ function hostDropPeer(viewerId, notify = true) {
   api.releaseAll();
   toast(`${p.name || fmtId(viewerId)} lecsatlakozott`);
   updateHostUI();
+  // jelszóval, felügyelet nélkül indult rögzítés: az utolsó néző után leáll (nincs a gépnél, aki leállítaná)
+  setTimeout(() => { if (host.autoStarted && !host.peers.size) setSources(null); }, 1500);
 }
 
 function sendPerm(p) {
@@ -606,7 +630,16 @@ function updateHostUI() {
 }
 
 // bejövő kérések
-signal.on('incoming', msg => { host.queue.push(msg); if (host.queue.length === 1) showIncoming(); });
+signal.on('incoming', msg => { if (unattended.on) authChallenge(msg); else queueIncoming(msg); });
+function queueIncoming(msg) {
+  if (host.queue.some(q => q.from === msg.from)) return;
+  host.queue.push(msg);
+  if (host.queue.length === 1) showIncoming();
+}
+function unqueueIncoming(id) {
+  const i = host.queue.findIndex(q => q.from === id);
+  if (i === 0) nextIncoming(); else if (i > 0) host.queue.splice(i, 1);
+}
 function showIncoming() {
   const msg = host.queue[0];
   if (!msg) return;
@@ -624,14 +657,188 @@ $('#acceptBtn').onclick = async () => {
   const msg = host.queue[0];
   nextIncoming();
   if (!msg) return;
+  authForget(msg.from);
   try { await ensureCapture(); }
   catch (e) { toast('A megosztás megszakítva: nem lett forrás kiválasztva', 'bad'); signal.send({ type: 'reject', to: msg.from }); return; }
   signal.send({ type: 'accept', to: msg.from });
   try { await hostCreatePeer(msg.from, msg.name); }
   catch (e) { console.error(e); toast('Nem sikerült a kapcsolat felépítése: ' + e.message, 'bad'); signal.send({ type: 'hangup', to: msg.from }); hostDropPeer(msg.from, false); }
 };
-$('#rejectBtn').onclick = () => { const msg = host.queue[0]; if (msg) signal.send({ type: 'reject', to: msg.from }); nextIncoming(); };
+$('#rejectBtn').onclick = () => { const msg = host.queue[0]; if (msg) { authForget(msg.from); signal.send({ type: 'reject', to: msg.from }); } nextIncoming(); };
 $('#stopShare').onclick = stopSharing;
+
+/* ===== jelszavas csatlakozás elfogadás nélkül =====
+   A jelszó sosem megy át a hálózaton: a fő gép egyszer használatos kihívást küld, a néző a jelszóból képzett kulccsal (PBKDF2)
+   aláírva válaszol (HMAC). Az aláírásban benne van mindkét azonosító, így máshová nem továbbítható.
+   A fő gép a kulcsot tárolja, nem a jelszót. */
+const PW_MIN = 8, PW_ITER = 600000;
+const PW_TRIES = 5, PW_LOCK_MS = 5 * 60000, PW_WAIT_MS = 120000;
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const unhex = h => new Uint8Array((String(h).match(/../g) || []).map(x => parseInt(x, 16)));
+const rndHex = n => hex(crypto.getRandomValues(new Uint8Array(n)));
+const isHex32 = v => typeof v === 'string' && /^[0-9a-f]{32}$/.test(v);
+async function pwKey(password, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(password.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unhex(salt), iterations: PW_ITER }, k, 256));
+}
+async function pwProof(key, nonce, hostId, viewerId) {
+  const k = await crypto.subtle.importKey('raw', unhex(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(`glassshare-auth-1|${nonce}|${hostId}|${viewerId}`)));
+}
+function sameHex(a, b) {
+  if (typeof a !== 'string' || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < b.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+const unattended = {
+  cfg: safeJSON(localStorage.getItem('gs.pw')), // { salt, key }
+  pend: new Map(),   // nézőId -> { msg, nonce, askT, endT }
+  fails: new Map(),  // próbálkozások: a már bevált nézők külön, mindenki más közösen számolva
+  get on() { return !!(this.cfg && this.cfg.key && crypto.subtle); },
+};
+const authTrusted = () => safeJSON(localStorage.getItem('gs.authIds')) || [];
+// az azonosító bármikor cserélhető, ezért az ismeretlenek közös keretből próbálkoznak
+function authBucket(id) {
+  const k = authTrusted().includes(id) ? id : '*';
+  let f = unattended.fails.get(k);
+  if (!f || Date.now() - f.t > PW_LOCK_MS) { f = { n: 0, t: Date.now() }; unattended.fails.set(k, f); }
+  return f;
+}
+function authLocked(id) { const f = authBucket(id); return f.n >= PW_TRIES ? Math.ceil((f.t + PW_LOCK_MS - Date.now()) / 1000) : 0; }
+function authForget(id) {
+  const a = unattended.pend.get(id);
+  if (!a) return;
+  clearTimeout(a.askT); clearTimeout(a.endT);
+  unattended.pend.delete(id);
+}
+function sendAuth(to, auth) { signal.send({ type: 'signal', to, data: { auth } }); }
+
+function authChallenge(msg) {
+  authForget(msg.from);
+  const wait = authLocked(msg.from);
+  if (wait) { sendAuth(msg.from, { locked: wait }); queueIncoming(msg); return; }
+  const a = { msg, nonce: rndHex(16) };
+  unattended.pend.set(msg.from, a);
+  // aki elmentette a jelszót, azonnal válaszol: neki fel sem ugrik a kérdés. A többieket kézzel is el lehet fogadni.
+  a.askT = setTimeout(() => queueIncoming(msg), 2000);
+  a.endT = setTimeout(() => { authForget(msg.from); unqueueIncoming(msg.from); }, PW_WAIT_MS + 5000);
+  sendAuth(msg.from, { salt: unattended.cfg.salt, nonce: a.nonce });
+}
+
+async function authCheck(from, proof) {
+  const a = unattended.pend.get(from);
+  if (!a || !a.nonce || !unattended.on) return;
+  const nonce = a.nonce;
+  a.nonce = null; // egy kihívás csak egyszer használható
+  const wait = authLocked(from);
+  if (wait) { sendAuth(from, { locked: wait }); return; }
+  const f = authBucket(from), cfg = unattended.cfg;
+  f.n++; f.t = Date.now();
+  const good = sameHex(proof, await pwProof(cfg.key, nonce, myId, from));
+  if (unattended.pend.get(from) !== a || unattended.cfg !== cfg) return; // közben visszavonták, elfogadták vagy jelszót cseréltek
+  if (!good) {
+    const w = authLocked(from);
+    if (w) { sendAuth(from, { locked: w }); toast('Túl sok hibás jelszó, a jelszavas csatlakozás 5 percre letiltva', 'bad'); return; }
+    a.nonce = rndHex(16);
+    sendAuth(from, { fail: true, salt: cfg.salt, nonce: a.nonce });
+    return;
+  }
+  f.n = 0;
+  authForget(from);
+  unqueueIncoming(from);
+  localStorage.setItem('gs.authIds', JSON.stringify([from, ...authTrusted().filter(x => x !== from)].slice(0, 20)));
+  await acceptUnattended(a.msg);
+}
+
+async function acceptUnattended(msg) {
+  if (host.peers.has(msg.from)) hostDropPeer(msg.from, false); // ugyanaz a néző újraindult, a régi kapcsolata már halott
+  try {
+    // nincs a gépnél senki, aki képernyőt választana: ha még nem fut megosztás, mindig a natív motor indul
+    if (!host.srcs.length) {
+      if (!api.native) throw new Error('nincs natív motor');
+      await startNative();
+      if (!host.srcs.length) throw new Error('nincs rögzíthető képernyő');
+      host.autoStarted = true;
+    }
+  } catch (e) {
+    console.warn('jelszavas csatlakozás', e);
+    if (host.native && !host.peers.size) setSources(null);
+    signal.send({ type: 'reject', to: msg.from, data: { reason: 'capture' } });
+    return;
+  }
+  signal.send({ type: 'accept', to: msg.from });
+  try { await hostCreatePeer(msg.from, msg.name); }
+  catch (e) { console.error(e); signal.send({ type: 'hangup', to: msg.from }); hostDropPeer(msg.from, false); }
+}
+
+// eltűnt néző (bezárt app, elaludt laptop): ha 2 percig nem jelentkezik és a kapcsolat sem él, elengedjük
+const gone = new Map();
+signal.on('error', msg => {
+  if (msg.code !== 'offline' || !host.peers.has(msg.to) || gone.has(msg.to)) return;
+  gone.set(msg.to, setTimeout(() => {
+    gone.delete(msg.to);
+    const p = host.peers.get(msg.to);
+    if (p && p.connState !== 'connected') hostDropPeer(msg.to, false);
+  }, 120000));
+});
+
+/* a jelszó beállítása ezen a gépen */
+const hubInvoke = (() => { try { return window.parent !== window && window.parent.__TAURI__ ? window.parent.__TAURI__.core.invoke : null; } catch { return null; } })();
+let hostPlatform = '';
+function renderPw() {
+  const on = unattended.on;
+  $('#pwToggle').checked = on;
+  $('#pwChange').classList.toggle('hidden', !on);
+  $('#idHint').textContent = on
+    ? 'Aki ismeri a jelszót, elfogadás nélkül csatlakozhat ehhez a géphez. Jelszó nélkül továbbra is neked kell jóváhagynod.'
+    : 'Add meg ezt a számot annak, akinek meg szeretnéd mutatni a képernyődet. Minden kapcsolódást neked kell jóváhagynod.';
+}
+async function openPwModal() {
+  $('#pwNew').value = $('#pwNew2').value = '';
+  $('#pwErr').textContent = '';
+  $('#pwAutoRow').classList.toggle('hidden', !hubInvoke);
+  if (hubInvoke) $('#pwAuto').checked = unattended.on ? await hubInvoke('h_autostart_get').catch(() => false) : true;
+  openModal($('#pwModal'));
+  $('#pwNew').focus();
+}
+$('#pwToggle').onchange = e => {
+  if (!e.target.checked) {
+    unattended.cfg = null;
+    localStorage.removeItem('gs.pw'); localStorage.removeItem('gs.authIds');
+    for (const [id, a] of [...unattended.pend]) { authForget(id); queueIncoming(a.msg); }
+    renderPw(); toast('Jelszavas csatlakozás kikapcsolva');
+    return;
+  }
+  e.target.checked = false;
+  if (!crypto.subtle) { toast('Ezen a gépen nem érhető el a titkosítás, a jelszavas csatlakozás nem használható', 'bad'); return; }
+  if (hostPlatform && hostPlatform !== 'windows') { toast('Jelszóval egyelőre csak Windowsos géphez lehet csatlakozni', 'bad'); return; }
+  openPwModal();
+};
+$('#pwChange').onclick = openPwModal;
+$('#pwCancel').onclick = () => { closeModal($('#pwModal')); renderPw(); };
+$('#pwForm').onsubmit = async e => {
+  e.preventDefault();
+  const pw = $('#pwNew').value, err = $('#pwErr'), b = $('#pwSave');
+  if (b.disabled) return;
+  if (pw.length < PW_MIN) { err.textContent = `Legalább ${PW_MIN} karakter legyen.`; return; }
+  if (pw !== $('#pwNew2').value) { err.textContent = 'A két jelszó nem egyezik.'; return; }
+  b.disabled = true;
+  try {
+    const salt = rndHex(16);
+    const cfg = { salt, key: await pwKey(pw, salt) };
+    localStorage.setItem('gs.pw', JSON.stringify(cfg));
+    localStorage.removeItem('gs.authIds');
+    unattended.cfg = cfg; unattended.fails.clear();
+    if (hubInvoke) await hubInvoke('h_autostart_set', { on: $('#pwAuto').checked }).catch(x => toast('Az automatikus indítás nem állítható: ' + x, 'bad'));
+    $('#pwNew').value = $('#pwNew2').value = '';
+    closeModal($('#pwModal')); renderPw();
+    toast('Jelszó beállítva: mostantól elfogadás nélkül is lehet csatlakozni', 'ok');
+  } catch (x) { err.textContent = 'Nem sikerült menteni: ' + (x.message || x); }
+  finally { b.disabled = false; }
+};
+renderPw();
 
 /* ================= NÉZŐ oldal ================= */
 const view = { target: null, pc: null, pending: [], timer: null, statsT: null, last: null, name: '', ctl: null, mv: null, perm: false, control: false, mons: null, busy: false };
@@ -653,15 +860,64 @@ function connectTo(raw) {
   view.target = id; view.name = '';
   $('#peerLabel').textContent = fmtId(id);
   showViewer('Kapcsolódás…', 'Várakozás, hogy a partner elfogadja a kérést');
+  authHide();
   signal.send({ type: 'connect', to: id });
-  clearTimeout(view.timer);
-  view.timer = setTimeout(() => { if (!view.pc) { leaveViewer(true); toast('A partner nem válaszolt időben', 'bad'); } }, 60000);
+  viewWait(60000);
 }
+function viewWait(ms) {
+  clearTimeout(view.timer);
+  view.timer = setTimeout(() => { if (!view.pc) { leaveViewer(true); toast('A partner nem válaszolt időben', 'bad'); } }, ms);
+}
+
+/* ----- jelszó megadása nézőként ----- */
+const vAuth = { ask: null, key: null };
+const savedKeys = () => safeJSON(localStorage.getItem('gs.pwkeys')) || {};
+function saveKey(id, v) { const m = savedKeys(); if (v) m[id] = v; else delete m[id]; localStorage.setItem('gs.pwkeys', JSON.stringify(m)); }
+function authHide() { vAuth.ask = vAuth.key = null; $('#authForm').classList.add('hidden'); $('#authPw').value = ''; $('#authErr').textContent = ''; $('#authSend').disabled = false; }
+async function sendProof(id, ask, key) {
+  const proof = await pwProof(key, ask.nonce, id, myId);
+  if (view.target !== id || vAuth.ask !== ask) return;
+  vAuth.key = { salt: ask.salt, key };
+  sendAuth(id, { proof });
+}
+function onAuthAsk(id, a) {
+  if (view.pc) return;
+  const form = $('#authForm');
+  $('#authSend').disabled = false;
+  if (a.locked) {
+    vAuth.ask = vAuth.key = null;
+    form.classList.add('hidden');
+    $('#waitTitle').textContent = 'Túl sok hibás jelszó';
+    $('#waitSub').textContent = `Jelszóval ${Math.max(1, Math.ceil(+a.locked / 60)) || 5} perc múlva próbálhatod újra. Addig a gépnél kell elfogadni.`;
+    return;
+  }
+  if (!isHex32(a.salt) || !isHex32(a.nonce) || !crypto.subtle) return;
+  const ask = vAuth.ask = { salt: a.salt, nonce: a.nonce };
+  vAuth.key = null;
+  viewWait(PW_WAIT_MS);
+  const saved = savedKeys()[id];
+  if (a.fail) saveKey(id, null);
+  else if (saved && saved.salt === a.salt) { $('#waitSub').textContent = 'Belépés a mentett jelszóval…'; sendProof(id, ask, saved.key); return; }
+  $('#waitTitle').textContent = 'Jelszó szükséges';
+  $('#waitSub').textContent = 'Írd be a gép jelszavát, vagy várd meg, amíg ott elfogadják.';
+  $('#authErr').textContent = a.fail ? 'Hibás jelszó.' : '';
+  form.classList.remove('hidden');
+  $('#authPw').value = ''; $('#authPw').focus();
+}
+$('#authForm').onsubmit = async e => {
+  e.preventDefault();
+  const id = view.target, ask = vAuth.ask, pw = $('#authPw').value;
+  if (!id || !ask || !pw || $('#authSend').disabled) return;
+  $('#authSend').disabled = true; $('#authErr').textContent = '';
+  try { await sendProof(id, ask, await pwKey(pw, ask.salt)); }
+  catch (x) { $('#authErr').textContent = 'Hiba: ' + (x.message || x); $('#authSend').disabled = false; }
+};
 
 function shakeInput() { const w = $('.id-input-wrap'); w.classList.remove('shake'); void w.offsetWidth; w.classList.add('shake'); }
 
 function leaveViewer(notify) {
   if (notify && view.target) signal.send({ type: 'hangup', to: view.target });
+  authHide();
   clearTimeout(view.timer); clearInterval(view.statsT); clearInterval(view.wdT); view.badSince = 0;
   setControl(false);
   if (view.pc) view.pc.close();
@@ -678,9 +934,11 @@ function leaveViewer(notify) {
 signal.on('error', msg => {
   if (msg.code === 'offline' && msg.to === view.target) { leaveViewer(false); toast('A partner nem elérhető (offline vagy hibás azonosító)', 'bad'); }
 });
-signal.on('reject', msg => { if (msg.from === view.target) { leaveViewer(false); toast('A partner elutasította a kapcsolódást', 'bad'); } });
+signal.on('reject', msg => { if (msg.from === view.target) { leaveViewer(false); toast(msg.data && msg.data.reason === 'capture' ? 'A jelszó jó, de a távoli gép képernyője most nem rögzíthető (zárolva van, vagy nincs bejelentkezve senki)' : 'A partner elutasította a kapcsolódást', 'bad'); } });
 signal.on('accept', msg => {
   if (msg.from !== view.target) return;
+  if (vAuth.key && $('#authRemember').checked && !$('#authForm').classList.contains('hidden')) saveKey(msg.from, vAuth.key);
+  authHide();
   view.name = msg.name || '';
   $('#peerLabel').textContent = view.name || fmtId(msg.from);
   $('#waitTitle').textContent = 'Elfogadva!';
@@ -689,11 +947,18 @@ signal.on('accept', msg => {
 });
 signal.on('hangup', msg => {
   if (msg.from === view.target) { leaveViewer(false); toast('A partner befejezte a megosztást'); }
+  authForget(msg.from); unqueueIncoming(msg.from);
   if (host.peers.has(msg.from)) hostDropPeer(msg.from, false);
 });
 
 signal.on('signal', async msg => {
   const d = msg.data || {};
+  clearTimeout(gone.get(msg.from)); gone.delete(msg.from);
+  if (d.auth) {
+    if (d.auth.proof) authCheck(msg.from, d.auth.proof);
+    else if (msg.from === view.target) onAuthAsk(msg.from, d.auth);
+    return;
+  }
   // host oldal: válasz és jelöltek a nézőtől
   const hp = host.peers.get(msg.from);
   if (hp && d.reconnect) { hostRebuild(msg.from, 'viewer'); return; }
@@ -1266,7 +1531,7 @@ function renderRecent() {
     ul.appendChild(li);
   });
 }
-$('#clearRecent').onclick = () => { localStorage.removeItem('gs.recent'); renderRecent(); };
+$('#clearRecent').onclick = () => { localStorage.removeItem('gs.recent'); localStorage.removeItem('gs.pwkeys'); renderRecent(); };
 
 // forrás kiválasztása: a rendszer választója nyílik meg
 $('#pickSource').onclick = async () => {
@@ -1420,6 +1685,7 @@ $('#checkUpd').onclick = () => { S.updateRepo = normRepo($('#setRepo').value); $
 (async () => {
   const info = await api.info();
   appVersion = info.version || appVersion;
+  hostPlatform = info.platform || '';
   S.updateRepo = normRepo(S.updateRepo); $('#setRepo').value = S.updateRepo || '';
   if (!S.name) { S.name = info.hostname; saveSettings(); }
   bindSettings();
