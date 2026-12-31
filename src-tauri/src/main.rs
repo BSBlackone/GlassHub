@@ -1,7 +1,7 @@
 // GlassHub – az összes Glass alkalmazás egyetlen programban (Tauri + Rust)
 // Részek: GlassShare (képernyőmegosztás + távvezérlés), GlassCam (+Pro), GlassKey, GlassDownload.
 // Minden rész a saját parancsait előtaggal kapja: s_ (Share), c_ (Cam), k_ (Key), d_ (Download), n_ (Notes), p_ (Splitter),
-// st_ (Status), f_ (FPS), l_ (Library), cl_ (Cleaner), dr_ (Driver), rgb_ (Lights), h_ (Hub).
+// ai_ (Studio), st_ (Status), f_ (FPS), l_ (Library), cl_ (Cleaner), dr_ (Driver), rgb_ (Lights), h_ (Hub).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod cam;
@@ -18,6 +18,7 @@ mod key;
 mod notes;
 mod share;
 mod splitter;
+mod studio;
 mod sys;
 #[cfg(all(windows, target_env = "gnu"))]
 mod wv2shim;
@@ -83,6 +84,7 @@ fn shutdown_inner() {
     lights::shutdown();
     key::shutdown();
     download::shutdown();
+    studio::ai_cancel();
 }
 pub fn quit_app(app: &tauri::AppHandle) {
     shutdown_all();
@@ -144,6 +146,10 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("gsplit", |_ctx, req, responder| {
             std::thread::spawn(move || responder.respond(splitter::protocol(&req)));
         })
+        // GlassStudio: a generált képek és videók
+        .register_asynchronous_uri_scheme_protocol("gstudio", |_ctx, req, responder| {
+            std::thread::spawn(move || responder.respond(studio::protocol(&req)));
+        })
         // GlassLibrary: a játékok helyi borítóképei
         .register_asynchronous_uri_scheme_protocol("glib", |_ctx, req, responder| {
             std::thread::spawn(move || responder.respond(library::protocol(&req)));
@@ -155,6 +161,7 @@ fn main() {
             download::d_get_state, download::d_set_settings, download::d_probe, download::d_add_download, download::d_pause, download::d_resume, download::d_pause_all, download::d_resume_all, download::d_remove, download::d_clear_done, download::d_reschedule, download::d_video_info, download::d_spotify_info, download::d_tools_status, download::d_install_tools, download::d_update_ytdlp, download::d_open_item, download::d_open_dir, download::d_pick_dir, download::d_app_info, download::d_cancel_shutdown, download::d_to_splitter,
             notes::n_store_get, notes::n_store_set, notes::n_store_del, notes::n_info, notes::n_open_dir,
             splitter::p_store_get, splitter::p_store_set, splitter::p_store_del, splitter::p_info, splitter::p_write, splitter::p_read, splitter::p_list, splitter::p_sha, splitter::p_delete, splitter::p_rename, splitter::p_open, splitter::p_export, splitter::p_export_all, splitter::p_models, splitter::p_model_get, splitter::p_model_cancel, splitter::p_model_del,
+            studio::ai_state, studio::ai_set_settings, studio::ai_install_engine, studio::ai_model_get, studio::ai_model_del, studio::ai_cancel, studio::ai_generate, studio::ai_cloud, studio::ai_gallery, studio::ai_delete, studio::ai_reveal, studio::ai_open, studio::ai_pick_image, studio::ai_path,
             status::st_snapshot, status::st_static, status::st_kill, status::st_open_taskmgr,
             fps::f_state, fps::f_install, fps::f_start, fps::f_stop, fps::f_current, fps::f_overlay, fps::f_overlay_fit, fps::f_overlay_data, fps::f_set_settings, fps::f_history, fps::f_history_clear, fps::f_grant,
             library::l_scan, library::l_list, library::l_set_meta, library::l_add_custom, library::l_remove_custom, library::l_launch, library::l_open_dir, library::l_open_store, library::l_cover_lookup, library::l_pick_exe,
